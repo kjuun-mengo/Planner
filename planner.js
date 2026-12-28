@@ -683,20 +683,11 @@ function fromWidget(h) {
   return true;
 }
 /* Widget en app werken elkaar bij via ntfy.sh, met alleen codes: dagnummer, glazen, vinkjes en hun tijdstempel. Het adres staat in de privé-opslag (meta.relay).
-   w = van de widget naar hier, a = van hier naar de widget. Elk bericht bevat de hele stand, dus een gemist of dubbel bericht is geen probleem. */
+   w = van de widget naar hier. Terug (a) stuurt de privé-opslag zelf na elke wijziging: sync/stand.py. Elk bericht bevat de hele stand, dus een gemist of dubbel bericht is geen probleem. */
 const relay = (() => {
   const get = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   const url = k => /^[a-z0-9]{30,60}$/.test(S.meta.relay?.t || '') ? 'https://ntfy.sh/' + S.meta.relay.t + k : null;
   let busy = false, fresh = false;
-  const stand = () => {
-    const q = P().habits.map(h => h.id).slice(0, 5), tr = trained(), own = new Set(Object.keys(S.days).filter(d => S.days[d].trained)), t = today(), k = [];
-    for (let i = 27; i >= 0; i--) {
-      const d = add(t, -i), x = day(d), bits = q.reduce((a, id, j) => a | ((x.h || {})[id] ? 1 << j : 0), 0) | (own.has(d) ? 32 : 0) | (tr.has(d) && !own.has(d) ? 64 : 0), hs = x.hs || {}, st = [0, 1, 2, 3, 4].map(j => hs[q[j]] || 0).concat(hs.train || 0);
-      if (bits || x.w || x.ww || st.some(Boolean)) k.push([Math.round(Date.UTC(...d.split('-').map((n, j) => j === 1 ? n - 1 : +n)) / 864e5), x.w || 0, x.ww || 0, bits, st.some(Boolean) ? st : []]);
-    }
-    const v = S.meta.invest || {}, i = [...new Set([...Object.keys(v).filter(m => m !== 'at'), ...Object.keys(v.at || {})])].sort().slice(-24).map(m => [m.replace('-0', '-'), v[m] ? 1 : 0, v.at?.[m] || 0]);
-    return JSON.stringify({ q, k, i });
-  };
   async function binnen() {
     const u = url('w'); if (!u) return; const c = get('p.rl');
     const r = await fetch(u + '/json?poll=1&since=' + (c || 'all'), { cache: 'no-store', referrerPolicy: 'no-referrer' }); if (!r.ok) return;
@@ -705,13 +696,9 @@ const relay = (() => {
     for (const m of l) if (/^sync-v[a-z0-9_-]{1,900}$/.test(m.message)) fromWidget(m.message);
     set('p.rl', l[l.length - 1].id); draw();
   }
-  async function uit(weg) {
-    const u = url('a'); if (!u || !fresh) return; const s = stand(), [at, last] = [+get('p.rla'), get('p.rlu')]; if (s === last && Date.now() - at < 216e5) return;
-    const r = await fetch(u + '?firebase=no', { method: 'POST', body: s, keepalive: !!weg, referrerPolicy: 'no-referrer' }); if (r.ok) { set('p.rlu', s); set('p.rla', Date.now()); }
-  }
-  const ronde = async () => { if (busy || !ready || document.hidden) return; busy = true; try { if (!fresh) fresh = !window.GH || await GH.vers(); await binnen(); await uit(); } catch {} finally { busy = false; } };
-  setInterval(ronde, 8000); document.addEventListener('visibilitychange', () => { if (document.hidden) { uit(true).catch(() => {}); fresh = false; } else ronde(); });
-  return { ronde, stand };
+  const ronde = async () => { if (busy || !ready || document.hidden) return; busy = true; try { if (!fresh) fresh = !window.GH || await GH.vers(); await binnen(); } catch {} finally { busy = false; } };
+  setInterval(ronde, 8000); document.addEventListener('visibilitychange', () => { if (document.hidden) fresh = false; else ronde(); });
+  return { ronde };
 })();
 const takeHash = async () => {
   if (!ready || !location.hash.startsWith('#sync-')) return;
