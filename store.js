@@ -86,6 +86,16 @@ const key = () => Uint8Array.from(atob(VAPID.replace(/-/g, '+').replace(/_/g, '/
 let reg = null, sub = null, st = 'wacht';
 const app = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 window.GH = {
+  script: () => `// Planner-widget: haalt de widget op uit je planner en onthoudt hem voor als je offline bent
+const OPSLAG = ${JSON.stringify(auth?.r || '')}, F = FileManager.local(), P = F.joinPath(F.documentsDirectory(), 'planner-widget.js');
+let code = F.fileExists(P) ? F.readString(P) : '';
+if (!code || !(args.queryParameters || {}).a) try {
+  const r = new Request('${location.origin}${location.pathname.replace(/[^/]*$/, '')}widget.js?' + Date.now()); r.timeoutInterval = 10;
+  const t = await r.loadString(); if (t.startsWith('/*planner-widget*/')) { code = t; F.writeString(P, t); }
+} catch (e) {}
+if (!code) throw new Error('Geen verbinding. Probeer het opnieuw.');
+await new (Object.getPrototypeOf(async () => {}).constructor)('OPSLAG', 'args', 'config', 'Script', code)(OPSLAG, args, config, Script);
+`,
   app, sleutel: () => auth?.t || '', // alleen voor de knop Kopieer sleutel
   vers: async () => { if (pulling) await pulling; await pull(); return !bad; }, // eerst de nieuwste gegevens, dan pas wijzigen
   klaarmet: async () => { for (let i = 0; i < 40 && q.length; i++) { clearTimeout(tm); if (!pushing) await save(); if (bad) return false; await new Promise(r => setTimeout(r, 150)); } return !q.length; },

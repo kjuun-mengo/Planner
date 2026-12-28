@@ -249,8 +249,9 @@ async function remGo() {
   try { await m.callTool('Claude Code Remote', 'fire_trigger', { trigger_id: id }); } catch { toast('De melding kon niet direct worden klaargezet. Je taak is wel bewaard.'); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && remT) remGo(); });
-/* De widget opent Safari, en die deelt op de iPhone geen gegevens met de app. Daarom één keer koppelen. */
-const wCard = () => window.GH?.app && !S.meta.saf ? '<section class="card note"><h2>Widget koppelen</h2><p>Kopieer de sleutel, tik in de widget op Bijwerken en plak hem in Safari. Dat hoeft één keer.</p><div class="row"><button class="btn p" data-a="keycopy">Kopieer sleutel</button></div></section>' : '';
+/* Eenmalig: de widget loopt via de app Scriptable en schrijft zelf in de opslag. Na het koppelen zet hij meta.wid. */
+let wSet = false;
+const wCard = () => window.GH?.app && (!S.meta.wid || wSet) ? '<section class="card note"><h2>Widget koppelen</h2><p>Zet eerst de gratis app Scriptable op je iPhone.</p><ol class="stp"><li>Tik op Kopieer script. Open Scriptable, tik op + en plak het.</li><li>Kom terug en tik op Kopieer sleutel. Start het script in Scriptable en plak de sleutel.</li></ol><div class="row"><button class="btn p" data-a="scriptcopy">Kopieer script</button><button class="btn" data-a="keycopy">Kopieer sleutel</button></div></section>' : '';
 function pushCard() {
   const s = window.GH?.push(), T = { uit: 'Krijg een melding op je iPhone als een taak aan de beurt is.', geweigerd: 'Meldingen staan uit. Zet ze aan via Instellingen, Berichtgeving, Planner.', beginscherm: 'Voor meldingen: tik op Deel en kies Zet op beginscherm. Open de planner daarna via het logo.' };
   return T[s] ? `<section class="card note"><h2>Meldingen</h2><p>${T[s]}</p>${s === 'uit' ? '<div class="row"><button class="btn p" id="pushb" data-a="pushon">Zet meldingen aan</button></div>' : ''}</section>` : '';
@@ -535,7 +536,8 @@ function vMonth() {
 const mod = (id, f) => { const x = JSON.parse(JSON.stringify(S.items[id])); f(x); put('items', id, x); };
 function removeItem(id) { const old = S.items[id]; if (!old) return; put('items', id, null); toast('Verwijderd.', () => put('items', id, old)); }
 const A = {
-  keycopy: () => { navigator.clipboard.writeText(GH.sleutel()).then(() => toast('Gekopieerd. Tik nu in de widget op Bijwerken.')).catch(() => toast('Kopiëren lukte niet. Probeer het opnieuw.')); return false; },
+  scriptcopy: () => { navigator.clipboard.writeText(GH.script()).then(() => toast('Script gekopieerd. Plak het in Scriptable.')).catch(() => toast('Kopiëren lukte niet. Probeer het opnieuw.')); return false; },
+  keycopy: () => { navigator.clipboard.writeText(GH.sleutel()).then(() => toast('Sleutel gekopieerd. Plak hem alleen in Scriptable.')).catch(() => toast('Kopiëren lukte niet. Probeer het opnieuw.')); return false; },
   pushon: () => { GH.aan().then(s => { if (s) { put('meta', 'push', s); toast('Meldingen staan aan.'); } draw(true); }).catch(() => toast('Aanzetten lukte niet. Probeer het opnieuw.')); return false; },
   habit: b => setDay(today(), x => { x.h = { ...x.h, [b.id]: !(x.h || {})[b.id] }; x.hs = { ...x.hs, [b.id]: nowMin() }; }),
   feel: b => { more = false; setDay(today(), x => { x[b.k] = x[b.k] === +b.v ? null : +b.v; }); },
@@ -710,7 +712,7 @@ const HOLD = {
   jaar: [['Levenswiel', () => look('#radar')], ['Doelen aanpassen', () => run('settings')]],
   terugblik: [['Vorige week', () => run('rv', { n: -7 })]]
 };
-const QUICK = [['Taak of afspraak toevoegen', () => run('new', { d: today() })], ['Glas water erbij', () => run('water', { v: 1 })], ['Agenda synchroniseren', () => run('calnow')], ['Nieuw project', () => go('projecten', () => run('pedit', { id: '' }))], ['Nieuws', () => go('vandaag', () => showPan('news'))], ['Levenswiel', () => go('jaar', () => look('#radar'))], ['Doelen en gewoontes aanpassen', () => run('settings')]];
+const QUICK = [['Taak of afspraak toevoegen', () => run('new', { d: today() })], ['Glas water erbij', () => run('water', { v: 1 })], ['Agenda synchroniseren', () => run('calnow')], ['Nieuw project', () => go('projecten', () => run('pedit', { id: '' }))], ['Nieuws', () => go('vandaag', () => showPan('news'))], ['Levenswiel', () => go('jaar', () => look('#radar'))], ['Widget koppelen', () => go('vandaag', () => { wSet = true; draw(true); })], ['Doelen en gewoontes aanpassen', () => run('settings')]];
 let layer = null, picks = [], back = null;
 const opt = (l, sub, f) => { picks.push(f); return `<button class="op" data-k="${picks.length - 1}"><span>${esc(l)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`; };
 const plain = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
