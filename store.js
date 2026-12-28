@@ -97,6 +97,8 @@ window.GH = {
 };
 GH.klaar = (async () => {
   if (!('serviceWorker' in navigator)) { st = 'geen'; return; }
+  const had = navigator.serviceWorker.controller, t0 = Date.now(); let re = false; // nieuwe versie: meteen laden, alleen vlak na openen
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !re && Date.now() - t0 < 10000 && !location.hash.startsWith('#sync-') && !q.length && !document.querySelector('dialog[open]')) { re = true; location.reload(); } });
   try { reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; } catch { st = 'geen'; return; }
   if (!('PushManager' in window) || !('Notification' in window)) { st = app ? 'geen' : 'beginscherm'; return; }
   sub = await reg.pushManager.getSubscription();
