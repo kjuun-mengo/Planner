@@ -1,0 +1,125 @@
+/* Beweging. planner.js tekent het hele scherm opnieuw; deze module meet ervoor en erna en laat het verschil bewegen.
+   Alles is te onderbreken: een nieuwe beweging begint waar de vorige op dat moment is. Bij "Verminder beweging" staat alles uit. */
+window.Motion = (() => {
+  const q = matchMedia('(prefers-reduced-motion:reduce)'), fine = matchMedia('(hover:hover) and (pointer:fine)');
+  const SPRING = 'cubic-bezier(.3,1.3,.45,1)', OUT = 'cubic-bezier(.2,.8,.2,1)';
+  const live = new Map(), shown = new Map(), from = new Map(); // lopende bewegingen, zichtbare getallen, startplek na slepen
+  let old = null, acted = 0, undoing = false, page = null;
+  const touch = () => { acted = performance.now(); }, busy = () => performance.now() - acted < 1500;
+  /* sleutel -> beweging. Wordt het element vervangen, dan gaat de beweging op dezelfde plek verder */
+  function run(key, find, kf, o) {
+    live.get(key)?.a?.cancel();
+    const r = { find, kf, o: { easing: OUT, duration: 320, fill: 'backwards', ...o }, t0: performance.now() }; live.set(key, r); play(key, r); return r;
+  }
+  function play(key, r) {
+    const e = r.find(), t = performance.now() - r.t0; if (!e || t >= r.o.duration + (r.o.delay || 0)) { live.delete(key); return; }
+    const a = r.a = e.animate(r.kf, r.o); a.currentTime = t; a.onfinish = () => { if (live.get(key) === r) live.delete(key); };
+  }
+  const prog = key => { const a = live.get(key)?.a, p = a?.effect?.getComputedTiming().progress; return p == null ? 1 : p; };
+  const keyed = (app, sel, name) => { const m = new Map(), n = {}; for (const e of app.querySelectorAll(sel)) { let k = name(e); if (!k) continue; n[k] = (n[k] || 0) + 1; if (n[k] > 1) k += '#' + n[k]; m.set(k, e); } return m; };
+  const cards = app => keyed(app, '.card', e => e.id || (e.dataset.day && 'd' + e.dataset.day) || e.querySelector('h2')?.textContent);
+  const items = app => keyed(app, '.it[data-id]', e => e.dataset.id);
+  const near = r => r.bottom > -240 && r.top < innerHeight + 240;
+  const css = s => CSS.escape(s);
+
+  function before(app) {
+    if (q.matches) { old = null; return; }
+    const seg = new Map(); for (const s of app.querySelectorAll('.seg')) { const b = s.querySelector('[aria-pressed=true]'); if (b) { const k = s.getAttribute('aria-label'), r = live.get('seg' + k); seg.set(k, b.offsetLeft + (r ? r.dx * (1 - prog('seg' + k)) : 0)); } }
+    const st = new Map(); for (const e of app.querySelectorAll('.ck[id],[aria-expanded][id]')) st.set(e.id, e.getAttribute('aria-checked') || e.getAttribute('aria-expanded'));
+    const cr = new Map([...cards(app)].map(([k, e]) => { const r = e.getBoundingClientRect(), c = live.get('clip' + k); return [k, { r, h: r.height - (c ? c.cut * (1 - prog('clip' + k)) : 0) }]; }));
+    old = { cr, ir: new Map([...items(app)].map(([k, e]) => [k, e.getBoundingClientRect()])), seg, st, step: app.querySelector('.step')?.classList.contains('open') };
+    for (const [k, r] of from) old.ir.set(k, r);
+  }
+
+  function after(app, pg) {
+    const dir = page ? Math.sign(pg.map((v, i) => v === page[i] ? 0 : v > page[i] ? 1 : -1).find(Boolean) || 0) : 0, first = !page, sameTab = page && page[0] === pg[0]; page = pg;
+    if (q.matches || !old) { from.clear(); undoing = false; for (const e of app.querySelectorAll('[data-n]')) shown.set(e.dataset.n, value(e.textContent)); return; }
+    const o = old, seen = new Set(); old = null;
+    if (dir) {
+      for (const [k, r] of live) if (!k.startsWith('num')) { r.a?.cancel(); live.delete(k); }
+      /* slide direction: verder in de tijd of naar rechts in de balk komt van rechts */
+      const pick = i => () => [...app.children].filter(e => !e.matches('.hero') && !(sameTab && e.matches('.vt')))[i];
+      for (let i = 0; i < Math.min(8, app.children.length); i++) if (pick(i)()) run('slide' + i, pick(i), [{ transform: `translateX(${dir * 72}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360, delay: i * 24 });
+      run('slideh', () => app.querySelector('.hero h1'), [{ transform: `translateX(${dir * 40}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360 });
+    } else {
+      for (const [k, r] of live) if (!k.startsWith('fl')) play(k, r);
+      const moving = [...live.keys()].some(k => k.startsWith('fl'));
+      if (busy() || moving || from.size) flip(app, o);
+      icons(app, o);
+    }
+    thumbs(app, o, dir && !sameTab);
+    numbers(app, dir && !sameTab, first);
+    from.clear(); undoing = false;
+  }
+
+  /* expanding cards, animated sorting, drag and drop, animated undo */
+  function flip(app, o) {
+    const cm = cards(app), im = items(app), nr = new Map([...cm].map(([k, e]) => [k, e.getBoundingClientRect()])), ir = new Map([...im].map(([k, e]) => [k, e.getBoundingClientRect()])), shift = new Map(), kof = new Map([...cm].map(([k, e]) => [e, k]));
+    const into = new Set(); for (const [k, e] of im) { const c = kof.get(e.closest('.card')); if (o.ir.has(k) && from.has(k)) into.add(c); }
+    for (const [k, e] of cm) {
+      const a = o.cr.get(k), b = nr.get(k); live.delete('flc' + k); if (!near(b)) continue;
+      if (!a) { if (busy()) run('new' + k, () => cards(app).get(k), [{ transform: 'translateY(16px) scale(.98)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320 }); continue; }
+      const dx = a.r.left - b.left, dy = a.r.top - b.top;
+      if ((Math.abs(dx) > 1 || Math.abs(dy) > 1) && Math.abs(dy) < innerHeight * 1.5) { shift.set(k, [dx, dy]); run('flc' + k, () => cards(app).get(k), [{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 380 }); }
+      const cut = b.height - a.h; if (cut > 8 && !into.has(k)) run('clip' + k, () => cards(app).get(k), [{ clipPath: `inset(-48px -48px ${cut}px -48px round 24px)` }, { clipPath: 'inset(-48px -48px -48px -48px round 24px)' }], { duration: 380 }).cut = cut;
+    }
+    let n = 0;
+    for (const [k, e] of im) {
+      const a = o.ir.get(k), b = ir.get(k), c = shift.get(kof.get(e.closest('.card'))) || [0, 0], find = () => items(app).get(k); live.delete('fli' + k); if (!near(b)) continue;
+      if (a) { const dx = a.left - b.left - c[0], dy = a.top - b.top - c[1]; if (Math.abs(dx) > 1 || Math.abs(dy) > 1) { e.style.zIndex = from.has(k) ? 3 : 1; run('fli' + k, find, [{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 420, easing: SPRING }); } }
+      else if (busy()) run('add' + k, find, undoing ? [{ transform: 'translateX(48px) scale(.96)', opacity: 0, backgroundColor: '#cdcdcd66' }, { transform: 'none', opacity: 1, backgroundColor: '#cdcdcd40', offset: .5 }, { transform: 'none', opacity: 1, backgroundColor: '#cdcdcd00' }] : [{ transform: 'translateY(-8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: undoing ? 700 : 280, delay: Math.min(8, n++) * 32 });
+    }
+  }
+  /* icon morphing en de knop die uitklapt */
+  function icons(app, o) {
+    for (const [id, v] of o.st) {
+      const e = document.getElementById(id), w = e && (e.getAttribute('aria-checked') || e.getAttribute('aria-expanded')); if (!e || w === v) continue; const on = w === 'true', at = s => () => document.getElementById(id)?.querySelector(s);
+      if (e.matches('.ck')) { run('tick' + id, at('path'), [{ strokeDashoffset: on ? 1 : 0 }, { strokeDashoffset: on ? 0 : 1 }], { duration: 280, delay: on ? 90 : 0 }); run('dot' + id, at('i'), [{ transform: `scale(${on ? .6 : 1.15})` }, { transform: `scale(${on ? 1.2 : .92})`, offset: .5 }, { transform: 'none' }], { duration: 420 }); }
+      else run('pm' + id, at('.v'), [{ transform: `rotate(${on ? 0 : 90}deg)` }, { transform: `rotate(${on ? 90 : 180}deg)` }], { duration: 320, easing: SPRING });
+    }
+    const s = app.querySelector('.step'); if (s && o.step !== undefined && o.step !== s.classList.contains('open')) { const op = !o.step; run('step', () => app.querySelector('.step>:first-child'), [{ width: op ? '0px' : '40px', opacity: op ? 0 : 1, visibility: 'visible' }, { width: op ? '40px' : '0px', opacity: op ? 1 : 0, visibility: 'visible' }], { duration: 380, easing: op ? SPRING : OUT }); }
+  }
+  /* tab indicator: het lichte vlak schuift naar de nieuwe keuze */
+  function thumbs(app, o, skip) {
+    for (const s of app.querySelectorAll('.seg')) {
+      const k = s.getAttribute('aria-label'), b = s.querySelector('[aria-pressed=true]'), key = 'seg' + k; if (!b || skip || !o.seg.has(k)) continue;
+      const dx = o.seg.get(k) - b.offsetLeft; live.get(key)?.a?.cancel(); live.delete(key); if (Math.abs(dx) < 1) continue;
+      run(key, () => [...app.querySelectorAll('.seg')].find(x => x.getAttribute('aria-label') === k)?.querySelector('[aria-pressed=true]'), [{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 420, easing: SPRING, pseudoElement: '::before' }).dx = dx;
+    }
+  }
+  /* number counter: één erbij rolt, grotere sprongen tellen door */
+  const NUM = /^(\D*?)(\d[\d.]*(?:,\d+)?)([\s\S]*)$/, value = s => { const m = NUM.exec(s); return m ? +m[2].replace(/\./g, '').replace(',', '.') : null; };
+  const tw = new Map();
+  function numbers(app, fresh, first) {
+    for (const e of app.querySelectorAll('[data-n]')) {
+      const k = e.dataset.n, v = value(e.textContent); if (v == null) { shown.delete(k); tw.delete(k); continue; }
+      const t = tw.get(k); if (t && t.to === v) { t.txt = e.textContent; paint(app, k, t); continue; }
+      const a = shown.has(k) && !(fresh && !t) ? shown.get(k) : fresh ? 0 : v; tw.delete(k);
+      if (Math.abs(v - a) <= 1 || first) { if (v !== a && !first) run('num' + k, () => app.querySelector(`[data-n="${css(k)}"]`), [{ transform: `translateY(${v > a ? 60 : -60}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: SPRING }); shown.set(k, v); continue; }
+      const n = { a, to: v, txt: e.textContent, t0: performance.now() }; tw.set(k, n); paint(app, k, n);
+    }
+  }
+  function paint(app, k, n) {
+    const e = app.querySelector(`[data-n="${css(k)}"]`), p = Math.min(1, (performance.now() - n.t0) / 700); if (!e || tw.get(k) !== n) { if (tw.get(k) === n) { tw.delete(k); shown.set(k, n.to); } return; }
+    if (p >= 1) { e.textContent = n.txt; shown.set(k, n.to); tw.delete(k); return; }
+    const m = NUM.exec(n.txt), dec = (m[2].split(',')[1] || '').length, v = n.a + (n.to - n.a) * (1 - (1 - p) ** 3); shown.set(k, v);
+    e.textContent = m[1] + v.toLocaleString('nl-NL', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[3];
+    if (!n.raf) { n.raf = 1; requestAnimationFrame(() => { n.raf = 0; paint(app, k, n); }); }
+  }
+
+  /* mouse spotlight en magnetic buttons: alleen met muis of trackpad, nooit op een telefoon */
+  let mag = null;
+  addEventListener('pointermove', e => {
+    if (!fine.matches || q.matches || e.pointerType !== 'mouse') return;
+    const c = e.target.closest?.('.card'); if (c) spot(c, e);
+    const b = [...document.querySelectorAll('.btn.p,.step button,.hero .btn')].map(x => { const r = x.getBoundingClientRect(); return { x, dx: e.clientX - r.left - r.width / 2, dy: e.clientY - r.top - r.height / 2, r }; }).find(v => Math.abs(v.dx) < v.r.width / 2 + 24 && Math.abs(v.dy) < v.r.height / 2 + 24);
+    if (mag && mag !== b?.x) mag.style.translate = ''; mag = b?.x || null; if (b) mag.style.translate = `${(b.dx * .16).toFixed(1)}px ${(b.dy * .2).toFixed(1)}px`;
+  }, { passive: true });
+  const spot = (c, e) => { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px'); };
+  addEventListener('pointerdown', touch, { passive: true });
+
+  return { before, after, run, touch, SPRING, OUT, get off() { return q.matches; }, undo() { undoing = true; touch(); }, dropAt(id, r) { from.set(id, r); touch(); }, moveList(ul, change) {
+    const els = [...ul.children], a = els.map(e => e.getBoundingClientRect().top); change(); if (q.matches) return;
+    els.forEach((e, i) => { e.getAnimations().forEach(x => x.cancel()); const d = a[i] - e.getBoundingClientRect().top; if (Math.abs(d) > 1) e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 260, easing: OUT }); });
+  } };
+})();
