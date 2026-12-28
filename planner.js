@@ -249,6 +249,8 @@ async function remGo() {
   try { await m.callTool('Claude Code Remote', 'fire_trigger', { trigger_id: id }); } catch { toast('De melding kon niet direct worden klaargezet. Je taak is wel bewaard.'); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && remT) remGo(); });
+/* De widget opent Safari, en die deelt op de iPhone geen gegevens met de app. Daarom één keer koppelen. */
+const wCard = () => window.GH?.app && !S.meta.saf ? '<section class="card note"><h2>Widget koppelen</h2><p>Kopieer de sleutel, tik in de widget op Bijwerken en plak hem in Safari. Dat hoeft één keer.</p><div class="row"><button class="btn p" data-a="keycopy">Kopieer sleutel</button></div></section>' : '';
 function pushCard() {
   const s = window.GH?.push(), T = { uit: 'Krijg een melding op je iPhone als een taak aan de beurt is.', geweigerd: 'Meldingen staan uit. Zet ze aan via Instellingen, Berichtgeving, Planner.', beginscherm: 'Voor meldingen: tik op Deel en kies Zet op beginscherm. Open de planner daarna via het logo.' };
   return T[s] ? `<section class="card note"><h2>Meldingen</h2><p>${T[s]}</p>${s === 'uit' ? '<div class="row"><button class="btn p" id="pushb" data-a="pushon">Zet meldingen aan</button></div>' : ''}</section>` : '';
@@ -264,7 +266,7 @@ function vToday() {
   return `<section class="hero tdy"><div><h1 aria-label="${nice(t)}"><span class="num d">${d.getDate()}</span><span class="m"><small>${DL[dow(t) - 1]}</small>${ML[d.getMonth()]}</span></h1><p>${hr < 12 ? 'Goedemorgen' : hr < 18 ? 'Goedemiddag' : 'Goedenavond'}.${left > 0 ? ` Nog ${cnt(left, 'dag', 'dagen')} tot 2027.` : ''}</p></div>
   <div class="water"><button class="fill" id="glass" data-a="water" data-v="1" aria-label="Glas water toevoegen, 250 ml. Nu ${ltr(w)} van 2 liter"><svg viewBox="0 0 96 128" aria-hidden="true"><defs><clipPath id="cp"><path d="M10 7h76l-7 104a8 8 0 0 1-8 7H25a8 8 0 0 1-8-7z"/></clipPath><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4a6bff"/><stop offset="1" stop-color="#16247d"/></linearGradient></defs><path class="gl" d="M3 3h90l-8 109a13 13 0 0 1-13 12H24a13 13 0 0 1-13-12z"/><g clip-path="url(#cp)"><g id="liq" data-y="${(120 - 100 * Math.min(1, w / WGOAL)).toFixed(1)}"><path d="M0 0Q48 7 96 0V140H0Z" fill="url(#lg)"/><path class="sf" d="M0 0Q48 7 96 0"/></g></g><path class="rim" d="M3 3l8 109a13 13 0 0 0 13 12h48a13 13 0 0 0 13-12L93 3"/></svg></button><div class="wr"><span class="wn"><b data-n="w">${w}/${WGOAL}</b><small data-n="wl">${ltr(w)} van 2 l</small></span><span class="step ${w ? 'open' : ''}"><button id="wmin" data-a="water" data-v="-1" aria-label="Eén glas eraf" ${w ? '' : 'disabled'}>−</button><button id="wplus" data-a="water" data-v="1" aria-label="Eén glas erbij">+</button></span></div></div></section>
   ${gap >= 3 && !act(t) ? `<section class="card note"><h2>Welkom terug</h2><p>${gap} dagen niets ingevuld. Inhalen hoeft niet. Doe vandaag alleen dit: ${esc(p.habits[0]?.n || 'één kleine stap')}.</p></section>` : ''}
-  ${pushCard()}<div class="strips">${dumpBar()}${outStrip(t, x)}</div>
+  ${pushCard()}${wCard()}<div class="strips">${dumpBar()}${outStrip(t, x)}</div>
   <div class="g2 now"><div class="col">
   <section class="card top"><header data-day="${t}"><h2>Vandaag</h2><span class="hr">${its.length ? `<span class="mut" data-n="dn">${dn} van ${its.length} gedaan</span>` : ''}<button class="ib" data-a="new" data-d="${t}" aria-label="Taak of afspraak toevoegen">${IC.add}</button></span></header>${its.length ? `<div class="bar thin"><i style="width:${dn / its.length * 100}%"></i></div>` : ''}<div data-day="${t}">${agenda(t)}</div>${free.length ? foldB('free', `Zonder datum: ${fo} open`) + (openB.free ? `<ul data-sort>${free.map(i => itemRow(i, '')).join('')}</ul>` : '') : ''}${calLine()}</section>
   ${alerts(t)}</div><div class="col">
@@ -533,6 +535,7 @@ function vMonth() {
 const mod = (id, f) => { const x = JSON.parse(JSON.stringify(S.items[id])); f(x); put('items', id, x); };
 function removeItem(id) { const old = S.items[id]; if (!old) return; put('items', id, null); toast('Verwijderd.', () => put('items', id, old)); }
 const A = {
+  keycopy: () => { navigator.clipboard.writeText(GH.sleutel()).then(() => toast('Gekopieerd. Tik nu in de widget op Bijwerken.')).catch(() => toast('Kopiëren lukte niet. Probeer het opnieuw.')); return false; },
   pushon: () => { GH.aan().then(s => { if (s) { put('meta', 'push', s); toast('Meldingen staan aan.'); } draw(true); }).catch(() => toast('Aanzetten lukte niet. Probeer het opnieuw.')); return false; },
   habit: b => setDay(today(), x => { x.h = { ...x.h, [b.id]: !(x.h || {})[b.id] }; x.hs = { ...x.hs, [b.id]: nowMin() }; }),
   feel: b => { more = false; setDay(today(), x => { x[b.k] = x[b.k] === +b.v ? null : +b.v; }); },
@@ -677,7 +680,17 @@ function fromWidget(h) {
   if (fresh) put('meta', 'widget', { v }); if (any) toast('Bijgewerkt vanuit je widget.');
   return true;
 }
-const takeHash = () => { if (!ready || !location.hash.startsWith('#sync-')) return; const h = location.hash.slice(1); try { history.replaceState(null, '', '#vandaag'); } catch { location.hash = 'vandaag'; } fromWidget(h); if (/-leeg$/.test(h)) setTimeout(() => look('#dump'), 250); };
+const takeHash = async () => {
+  if (!ready || !location.hash.startsWith('#sync-')) return;
+  const h = location.hash.slice(1); try { history.replaceState(null, '', '#vandaag'); } catch { location.hash = 'vandaag'; }
+  if (window.GH) {
+    toast('Widget bijwerken…');
+    if (!await GH.vers()) { toast('Geen verbinding. Tik later opnieuw op Bijwerken in de widget.'); return; }
+  }
+  fromWidget(h); if (window.GH && !GH.app && !S.meta.saf) put('meta', 'saf', { ok: Date.now() }); draw(true);
+  if (window.GH) { await new Promise(r => setTimeout(r, 900)); toast(await GH.klaarmet() ? 'Widget en planner zijn bijgewerkt.' : 'Nog niet opgeslagen. Laat deze pagina even open.'); }
+  if (/-leeg$/.test(h)) setTimeout(() => look('#dump'), 250);
+};
 const route = () => { shut(); takeHash(); const h = location.hash.slice(1); tab = TABS.includes(h) ? h : 'vandaag'; draw(true); scrollTo(0, 0); };
 addEventListener('hashchange', route);
 let last = today();

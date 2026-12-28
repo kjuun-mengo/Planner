@@ -56,7 +56,7 @@ function login(msg) {
   return new Promise(done => {
     document.querySelector('#gh')?.remove();
     const o = document.createElement('div'); o.id = 'gh'; const own = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '';
-    o.innerHTML = '<form class="card"><h2>Koppel je gegevens</h2><p>Vul de sleutel in die alleen toegang geeft tot je privé-opslag. Hij blijft op dit apparaat.</p><label>Opslagplaats<input id="gh_r" type="text" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label>Sleutel<input id="gh_t" type="password" autocomplete="off"></label><p id="gh_m" role="alert"></p><button class="btn p">Koppel</button></form>';
+    o.innerHTML = '<form class="card"><h2>Koppel je gegevens</h2><p>Vul de sleutel in die alleen toegang geeft tot je privé-opslag. Hij blijft op dit apparaat.</p>' + (location.hash.startsWith('#sync-') ? '<p>Kom je via de widget? Tik in de app op je beginscherm op Kopieer sleutel en plak hem hier. Dat hoeft één keer.</p>' : '') + '<label>Opslagplaats<input id="gh_r" type="text" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label>Sleutel<input id="gh_t" type="password" autocomplete="off"></label><p id="gh_m" role="alert"></p><button class="btn p">Koppel</button></form>';
     document.body.append(o); const v = i => o.querySelector(i); v('#gh_r').value = auth?.r || (own ? own + '/planner-data' : ''); v('#gh_m').textContent = msg || '';
     v('form').onsubmit = async e => {
       e.preventDefault(); const a = { r: v('#gh_r').value.trim(), t: v('#gh_t').value.trim() };
@@ -86,6 +86,9 @@ const key = () => Uint8Array.from(atob(VAPID.replace(/-/g, '+').replace(/_/g, '/
 let reg = null, sub = null, st = 'wacht';
 const app = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 window.GH = {
+  app, sleutel: () => auth?.t || '', // alleen voor de knop Kopieer sleutel
+  vers: async () => { if (pulling) await pulling; await pull(); return !bad; }, // eerst de nieuwste gegevens, dan pas wijzigen
+  klaarmet: async () => { for (let i = 0; i < 40 && q.length; i++) { clearTimeout(tm); if (!pushing) await save(); if (bad) return false; await new Promise(r => setTimeout(r, 150)); } return !q.length; },
   vraag: (k, S) => write('meta', 'req', { ...(view('meta').req || {}), [k]: Date.now() }),
   push: () => st, async aan() {
     if (await Notification.requestPermission() !== 'granted') { st = 'geweigerd'; return null; }
