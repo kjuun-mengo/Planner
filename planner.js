@@ -160,7 +160,7 @@ let pan = null;
 const seenB = (() => { try { return JSON.parse(localStorage.seen || '{}'); } catch { return {}; } })();
 function openPan(k) {
   pan = k; if (S.meta[k]?.at) { seenB[k] = S.meta[k].at; try { localStorage.seen = JSON.stringify(seenB); } catch {} }
-  if (k && !Motion.off) queueMicrotask(() => $('#pan')?.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }));
+  if (k) queueMicrotask(() => { if (!Motion.off) Motion.reveal('pan', () => $('#pan')); });
   if (k === 'line') queueMicrotask(() => $('#line')?.focus({ preventScroll: true }));
 }
 const showPan = k => { if (k === 'dump') return look('#dump'); openPan(k); draw(true); look('#pan'); };
@@ -179,7 +179,7 @@ const NUDGE = [
 const nudge = n => { const d = new Date(), h = d.getHours(), l = NUDGE.find(x => (h < 5 ? 24 : h) < x[0])[1]; return l[(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5 + n) % l.length]; };
 function dumpBar() {
   const l = sent(), n = l.length;
-  return `<section class="dmp ${n ? '' : 'go'}"><label for="dump"><b>Hoofd leegmaken</b><span class="ndg">${nudge(n)}</span></label><div class="db"><textarea id="dump" rows="1" placeholder="${n ? 'Nog iets? Typ of spreek in' : 'Typ of spreek in'}">${val('dump')}</textarea><button class="btn p" id="sort" data-a="dump" aria-label="Zet op zijn plek"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div><p class="mut dh">Eén gedachte per regel. Ik zet ze op de juiste dag.</p>${n ? foldB('sent', `<span class="ok">${TICK}Vandaag ingezonden: ${n}</span>`) + (openB.sent ? sentList(l) : '') : ''}</section>`;
+  return `<section class="dmp ${n ? '' : 'go'}"><label for="dump"><b>Hoofd leegmaken</b><span class="ndg">${nudge(n)}</span></label><div class="db"><textarea id="dump" rows="1" placeholder="${n ? 'Nog iets? Typ of spreek in' : 'Typ of spreek in'}">${val('dump')}</textarea><button class="btn p" id="sort" data-a="dump" aria-label="Zet op zijn plek"><svg class="a" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><svg class="b" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7.500-9"/></svg></button></div><p class="mut dh">Eén gedachte per regel. Ik zet ze op de juiste dag.</p>${n ? foldB('sent', `<span class="ok">${TICK}Vandaag ingezonden: ${n}</span>`) + (openB.sent ? sentList(l) : '') : ''}</section>`;
 }
 const lineTile = x => ['line', 'Eén regel', F.line != null && F.line !== (x.line || '') ? 'concept' : x.line ? `${TICK}bewaard` : 'nog leeg'];
 const lineBody = x => x.line && F.line == null ? `<h3>Eén regel over vandaag</h3><p class="said">${esc(x.line)}</p><div class="row sp"><span class="ok">${TICK}Bewaard${x.lineAt ? ' om ' + hm(x.lineAt) : ''}</span><button class="btn t" id="linee" data-a="lineedit">Aanpassen</button></div>`
@@ -249,9 +249,6 @@ async function remGo() {
   try { await m.callTool('Claude Code Remote', 'fire_trigger', { trigger_id: id }); } catch { toast('De melding kon niet direct worden klaargezet. Je taak is wel bewaard.'); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && remT) remGo(); });
-/* Eenmalig: de widget loopt via de app Scriptable en schrijft zelf in de opslag. Na het koppelen zet hij meta.wid. */
-let wSet = false;
-const wCard = () => window.GH?.app && (!S.meta.wid || wSet) ? '<section class="card note"><h2>Widget koppelen</h2><p>Zet eerst de gratis app Scriptable op je iPhone.</p><ol class="stp"><li>Tik op Kopieer script. Open Scriptable, tik op + en plak het.</li><li>Kom terug en tik op Kopieer sleutel. Start het script in Scriptable en plak de sleutel.</li></ol><div class="row"><button class="btn p" data-a="scriptcopy">Kopieer script</button><button class="btn" data-a="keycopy">Kopieer sleutel</button></div></section>' : '';
 function pushCard() {
   const s = window.GH?.push(), T = { uit: 'Krijg een melding op je iPhone als een taak aan de beurt is.', geweigerd: 'Meldingen staan uit. Zet ze aan via Instellingen, Berichtgeving, Planner.', beginscherm: 'Voor meldingen: tik op Deel en kies Zet op beginscherm. Open de planner daarna via het logo.' };
   return T[s] ? `<section class="card note"><h2>Meldingen</h2><p>${T[s]}</p>${s === 'uit' ? '<div class="row"><button class="btn p" id="pushb" data-a="pushon">Zet meldingen aan</button></div>' : ''}</section>` : '';
@@ -267,7 +264,7 @@ function vToday() {
   return `<section class="hero tdy"><div><h1 aria-label="${nice(t)}"><span class="num d">${d.getDate()}</span><span class="m"><small>${DL[dow(t) - 1]}</small>${ML[d.getMonth()]}</span></h1><p>${hr < 12 ? 'Goedemorgen' : hr < 18 ? 'Goedemiddag' : 'Goedenavond'}.${left > 0 ? ` Nog ${cnt(left, 'dag', 'dagen')} tot 2027.` : ''}</p></div>
   <div class="water"><button class="fill" id="glass" data-a="water" data-v="1" aria-label="Glas water toevoegen, 250 ml. Nu ${ltr(w)} van 2 liter"><svg viewBox="0 0 96 128" aria-hidden="true"><defs><clipPath id="cp"><path d="M10 7h76l-7 104a8 8 0 0 1-8 7H25a8 8 0 0 1-8-7z"/></clipPath><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4a6bff"/><stop offset="1" stop-color="#16247d"/></linearGradient></defs><path class="gl" d="M3 3h90l-8 109a13 13 0 0 1-13 12H24a13 13 0 0 1-13-12z"/><g clip-path="url(#cp)"><g id="liq" data-y="${(120 - 100 * Math.min(1, w / WGOAL)).toFixed(1)}"><path d="M0 0Q48 7 96 0V140H0Z" fill="url(#lg)"/><path class="sf" d="M0 0Q48 7 96 0"/></g></g><path class="rim" d="M3 3l8 109a13 13 0 0 0 13 12h48a13 13 0 0 0 13-12L93 3"/></svg></button><div class="wr"><span class="wn"><b data-n="w">${w}/${WGOAL}</b><small data-n="wl">${ltr(w)} van 2 l</small></span><span class="step ${w ? 'open' : ''}"><button id="wmin" data-a="water" data-v="-1" aria-label="Eén glas eraf" ${w ? '' : 'disabled'}>−</button><button id="wplus" data-a="water" data-v="1" aria-label="Eén glas erbij">+</button></span></div></div></section>
   ${gap >= 3 && !act(t) ? `<section class="card note"><h2>Welkom terug</h2><p>${gap} dagen niets ingevuld. Inhalen hoeft niet. Doe vandaag alleen dit: ${esc(p.habits[0]?.n || 'één kleine stap')}.</p></section>` : ''}
-  ${pushCard()}${wCard()}<div class="strips">${dumpBar()}${outStrip(t, x)}</div>
+  ${pushCard()}<div class="strips">${dumpBar()}${outStrip(t, x)}</div>
   <div class="g2 now"><div class="col">
   <section class="card top"><header data-day="${t}"><h2>Vandaag</h2><span class="hr">${its.length ? `<span class="mut" data-n="dn">${dn} van ${its.length} gedaan</span>` : ''}<button class="ib" data-a="new" data-d="${t}" aria-label="Taak of afspraak toevoegen">${IC.add}</button></span></header>${its.length ? `<div class="bar thin"><i style="width:${dn / its.length * 100}%"></i></div>` : ''}<div data-day="${t}">${agenda(t)}</div>${free.length ? foldB('free', `Zonder datum: ${fo} open`) + (openB.free ? `<ul data-sort>${free.map(i => itemRow(i, '')).join('')}</ul>` : '') : ''}${calLine()}</section>
   ${alerts(t)}</div><div class="col">
@@ -321,7 +318,7 @@ function vProj() {
 function openProj(id) {
   const x = id ? S.projects[id] : { s: 'nu' }; if (!x) return; ed = { pid: id, s: x.s || 'later' };
   $('#dlg').innerHTML = `<form method="dialog"><h2>${id ? 'Project aanpassen' : 'Nieuw project'}</h2><label>Naam<input type="text" id="j_n" value="${esc(x.n)}" autocomplete="off"></label><label>Klaar als<textarea id="j_g" rows="2">${esc(x.goal)}</textarea></label><label>Stand van zaken<textarea id="j_s" rows="2">${esc(x.st)}</textarea></label><div class="tog p4">${PS.map(([k, n]) => `<button type="button" data-a="pstat" data-n="${k}" aria-pressed="${ed.s === k}">${n}</button>`).join('')}</div><div class="row"><button class="btn p" type="button" data-a="psave">Bewaar</button><button class="btn" type="button" data-a="close">Annuleer</button>${id ? '<button class="btn t" type="button" data-a="pdel">Verwijder</button>' : ''}</div></form>`;
-  $('#dlg').showModal();
+  openDlg();
 }
 
 const WH = ['Lichaam','Rust','Geld','Werk','Relatie','Familie','Plezier','Groei'];
@@ -393,6 +390,10 @@ function toast(msg, undo) {
 
 /* ---------- dialogen ---------- */
 let ed = null;
+{ const d = $('#dlg'), dc = d.close.bind(d); d.close = () => { Motion.closeTo(d); dc(); }; d.addEventListener('cancel', () => Motion.closeTo(d)); }
+const openDlg = () => { const d = $('#dlg'); d.style.animation = ''; stage(); d.showModal(); d.scrollTop = 0; Motion.openFrom(d); };
+/* stage the focus: de rest van het scherm wijkt terug terwijl je met één ding bezig bent */
+const stage = () => document.documentElement.style.setProperty('--oy', scrollY + innerHeight / 2 + 'px');
 const tog = (sel, a) => `<div class="tog">${DN.map((n, i) => `<button type="button" data-a="${a}" data-n="${i + 1}" aria-pressed="${sel.includes(i + 1)}">${n}</button>`).join('')}</div>`;
 /* Van en Tot; Tot is optioneel. Verschuif je Van, dan schuift Tot mee */
 const HINT = 'Tot is optioneel. Laat het leeg voor één tijdstip.';
@@ -401,13 +402,13 @@ const totOk = () => { const a = $('#e_m').value, b = $('#e_z').value; if (!b || 
 function openItem(id, d, p) {
   const x = id ? S.items[id] : { t: '', d, tm: null, rep: null, p }; if (!x) return;
   ed = { id, d, rep: [...(x.rep || [])] };
-  $('#dlg').innerHTML = `<form method="dialog"><h2>${id ? 'Aanpassen' : 'Toevoegen'}</h2><label>Wat<input type="text" id="e_t" value="${esc(x.t)}" autocomplete="off"></label>${x.n || x.by ? `<p class="note2">${esc(x.n)}${x.by ? ` ${hard({ by: x.by })}` : ''}</p>` : ''}${safe(x.u) ? `<a class="btn t" href="${esc(safe(x.u))}" target="_blank" rel="noopener">Openen</a>` : ''}<label>Datum<input type="date" id="e_d" value="${esc(x.d || (x.rep ? d : '') || '')}"></label>${vanTot(x.tm, x.te)}${projs().length ? `<label>Project<select id="e_p"><option value="">Geen</option>${projs().map(j => `<option value="${esc(j.id)}" ${x.p === j.id ? 'selected' : ''}>${esc(j.n)}</option>`).join('')}</select></label>` : ''}${calW().length && !x.p ? `<label>Bewaar in<select id="e_c"><option value="">Planner, als taak</option>${calW().map(([k, c]) => `<option value="${k}" ${!id && k === 'koen' ? 'selected' : ''}>Apple Agenda: ${esc(c.n)}</option>`).join('')}</select></label>${remSel(!id ? null : x.rm === -1 ? null : x.rm ?? 15)}` : remSel(x.rm === -1 ? null : x.rm ?? 15)}<span class="mut">Herhaal op vaste dagen (optioneel)</span>${tog(ed.rep, 'rep')}<div class="row"><button class="btn p" type="button" id="e_ok" data-a="save">Bewaar</button><button class="btn" type="button" data-a="close">Annuleer</button>${id ? `<button class="btn t" type="button" data-a="del" data-id="${esc(id)}">Verwijder</button>` : ''}${id && x.rep && d ? `<button class="btn t" type="button" data-a="skip">Sla ${nice(d)} over</button>` : ''}</div></form>`;
-  $('#dlg').showModal();
+  $('#dlg').innerHTML = `<form method="dialog"><h2>${id ? 'Aanpassen' : 'Toevoegen'}</h2><label>Wat<input type="text" id="e_t" value="${esc(x.t)}" autocomplete="off"></label>${x.n || x.by ? `<p class="note2">${esc(x.n)}${x.by ? ` ${hard({ by: x.by })}` : ''}</p>` : ''}${safe(x.u) ? `<a class="btn t" href="${esc(safe(x.u))}" target="_blank" rel="noopener">Openen</a>` : ''}<label>Datum<input type="date" id="e_d" value="${esc(x.d || (x.rep ? d : '') || '')}"></label>${vanTot(x.tm, x.te)}${calW().length && !x.p ? `<label>Bewaar in<select id="e_c"><option value="">Planner, als taak</option>${calW().map(([k, c]) => `<option value="${k}" ${!id && k === 'koen' ? 'selected' : ''}>Apple Agenda: ${esc(c.n)}</option>`).join('')}</select></label>` : ''}<details class="mo" ${id && (x.rep || x.p) ? 'open' : ''}><summary><span>Meer opties<small>herinnering, herhalen${projs().length ? ', project' : ''}</small></span>${CHEV}</summary><div>${remSel(calW().length && !x.p && !id ? null : x.rm === -1 ? null : x.rm ?? 15)}${projs().length ? `<label>Project<select id="e_p"><option value="">Geen</option>${projs().map(j => `<option value="${esc(j.id)}" ${x.p === j.id ? 'selected' : ''}>${esc(j.n)}</option>`).join('')}</select></label>` : ''}<span class="mut">Herhaal op vaste dagen</span>${tog(ed.rep, 'rep')}</div></details><div class="row"><button class="btn p" type="button" id="e_ok" data-a="save">Bewaar</button><button class="btn" type="button" data-a="close">Annuleer</button>${id ? `<button class="btn t" type="button" data-a="del" data-id="${esc(id)}">Verwijder</button>` : ''}${id && x.rep && d ? `<button class="btn t" type="button" data-a="skip">Sla ${nice(d)} over</button>` : ''}</div></form>`;
+  openDlg();
 }
 function openSettings() {
   const p = P(); ed = { work: [...p.work], td: [...p.trainDays] };
   $('#dlg').innerHTML = `<form method="dialog"><h2>Aanpassen</h2><div class="two"><label>Trainingen per week<input type="number" id="s_t" min="1" max="7" inputmode="numeric" value="${esc(p.train)}"></label><label>Beleggen per maand (€)<input type="number" id="s_a" min="0" inputmode="numeric" value="${esc(p.amount || '')}" placeholder="0"></label></div><span class="mut">Liefst trainen op</span>${tog(ed.td, 'td')}<span class="mut">Werkdagen</span>${tog(ed.work, 'work')}<label class="sb">Dagelijkse gewoontes, maximaal 5</label><p class="mut sb">De bovenste is je minimum op een lichte dag. Leeg maken verwijdert een gewoonte.</p>${[0,1,2,3,4].map(i => `<input type="text" id="s_h${i}" class="sb" aria-label="Gewoonte ${i + 1}" value="${esc(p.habits[i]?.n || '')}">`).join('')}<div class="row"><button class="btn p" type="button" data-a="saveset">Bewaar</button><button class="btn" type="button" data-a="close">Annuleer</button></div></form>`;
-  $('#dlg').showModal();
+  openDlg();
 }
 
 /* ---------- Hevy ---------- */
@@ -517,7 +518,7 @@ function openEv(i) {
   const e = evList().find(x => x.i === i); if (!e) return; ed = { ev: e };
   const w = C().cals?.[e.c]?.w && !e.x;
   $('#dlg').innerHTML = `<form method="dialog"><h2>${w ? 'Afspraak aanpassen' : esc(e.t)}</h2>${w ? `<label>Wat<input type="text" id="v_t" value="${esc(e.t)}" autocomplete="off"></label><label>Datum<input type="date" id="v_d" value="${esc(e.d)}"></label>${vanTot(e.tm, e.tm && clock(mins(e.tm) + (e.len || 60)), 1)}${remSel(e.al?.[0])}` : ''}<p class="mut">${w ? '' : nice(e.d) + ', '}${evSub(e)}${e.al?.length && !w ? `<br>Herinnering: ${e.al.map(remTxt).join(', ')}` : ''}</p>${e.r && w ? '<p class="mut">Je past alleen deze ene keer aan, niet de hele reeks.</p>' : ''}${w ? '' : `<p class="mut">${e.x ? 'Deze afspraak is van of met anderen en wordt hier nooit gewijzigd.' : 'Alleen lezen. Aanpassen doe je in Apple Agenda.'}</p>`}<div class="row">${w ? '<button class="btn p" type="button" data-a="evsave">Bewaar</button>' : ''}<button class="btn" type="button" data-a="close">${w ? 'Annuleer' : 'Sluit'}</button>${w ? '<button class="btn t" type="button" data-a="evdel">Verwijder</button>' : ''}</div></form>`;
-  $('#dlg').showModal();
+  openDlg();
 }
 
 /* maand */
@@ -536,8 +537,6 @@ function vMonth() {
 const mod = (id, f) => { const x = JSON.parse(JSON.stringify(S.items[id])); f(x); put('items', id, x); };
 function removeItem(id) { const old = S.items[id]; if (!old) return; put('items', id, null); toast('Verwijderd.', () => put('items', id, old)); }
 const A = {
-  scriptcopy: () => { navigator.clipboard.writeText(GH.script()).then(() => toast('Script gekopieerd. Plak het in Scriptable.')).catch(() => toast('Kopiëren lukte niet. Probeer het opnieuw.')); return false; },
-  keycopy: () => { navigator.clipboard.writeText(GH.sleutel()).then(() => toast('Sleutel gekopieerd. Plak hem alleen in Scriptable.')).catch(() => toast('Kopiëren lukte niet. Probeer het opnieuw.')); return false; },
   pushon: () => { GH.aan().then(s => { if (s) { put('meta', 'push', s); toast('Meldingen staan aan.'); } draw(true); }).catch(() => toast('Aanzetten lukte niet. Probeer het opnieuw.')); return false; },
   habit: b => setDay(today(), x => { x.h = { ...x.h, [b.id]: !(x.h || {})[b.id] }; x.hs = { ...x.hs, [b.id]: after(x.hs?.[b.id]) }; }),
   feel: b => { more = false; setDay(today(), x => { x[b.k] = x[b.k] === +b.v ? null : +b.v; }); },
@@ -608,7 +607,16 @@ const A = {
   }
 };
 const pick = (arr, b, e) => { const n = +b.n, i = arr.indexOf(n); i < 0 ? arr.push(n) : arr.splice(i, 1); e.setAttribute('aria-pressed', i < 0); return false; };
-document.addEventListener('click', ev => { const e = ev.target.closest('[data-a]'); if (!e || !ready) return; Motion.touch(); if (A[e.dataset.a](e.dataset, e) !== false) { draw(true); } });
+document.addEventListener('click', ev => { const e = ev.target.closest('[data-a]'); if (!e || !ready) return; Motion.touch(); const k = e.dataset.a, id = e.id, was = k === 'dump' ? $('#dump').value.trim() : k === 'line' ? $('#line').value.trim() : ''; if (A[k](e.dataset, e) !== false) { draw(true); confirmed(k, id, e.dataset, was); } });
+/* pulse to confirm: alleen als er echt iets is gelukt */
+function confirmed(k, id, b, was) {
+  if (k === 'water') { if (+b.v > 0) Motion.pulse($('#glass')); }
+  else if (k === 'habit') { const e = document.getElementById(id); if (e?.getAttribute('aria-checked') === 'true') Motion.pulse(e.querySelector('i')); }
+  else if (k === 'train') { if (day(today()).trained) Motion.pulse(document.getElementById(id)); }
+  else if (k === 'invest') { const e = document.getElementById(id); if (e?.getAttribute('aria-pressed') === 'true') Motion.pulse(e); }
+  else if (k === 'dump') { if (was) { Motion.pulse($('#sort')); if (!Motion.off) Motion.sentTick(); } }
+  else if (k === 'line') { if (was) Motion.pulse($('#pan .ok')); }
+}
 document.addEventListener('change', ev => {
   if (!ed || !['e_m', 'e_z'].includes(ev.target.id)) return; const h = $('#e_h'), a = $('#e_m').value, z = $('#e_z');
   if (ev.target.id === 'e_m') { const n = a && z.value && ed.vl && span(ed.vl, z.value); if (n) z.value = clock(mins(a) + n); if (a) ed.vl = a; }
@@ -730,7 +738,9 @@ const HOLD = {
   jaar: [['Levenswiel', () => look('#radar')], ['Doelen aanpassen', () => run('settings')]],
   terugblik: [['Vorige week', () => run('rv', { n: -7 })]]
 };
-const QUICK = [['Taak of afspraak toevoegen', () => run('new', { d: today() })], ['Glas water erbij', () => run('water', { v: 1 })], ['Agenda synchroniseren', () => run('calnow')], ['Nieuw project', () => go('projecten', () => run('pedit', { id: '' }))], ['Nieuws', () => go('vandaag', () => showPan('news'))], ['Levenswiel', () => go('jaar', () => look('#radar'))], ['Widget koppelen', () => go('vandaag', () => { wSet = true; draw(true); })], ['Doelen en gewoontes aanpassen', () => run('settings')]];
+const QUICK = [['Taak of afspraak toevoegen', () => run('new', { d: today() })], ['Glas water erbij', () => run('water', { v: 1 })], ['Hoofd leegmaken', () => go('vandaag', () => showPan('dump'))], ['Nieuws', () => go('vandaag', () => showPan('news'))]];
+const EXTRA = [['Nieuw project', () => go('projecten', () => run('pedit', { id: '' }))], ['Levenswiel', () => go('jaar', () => look('#radar'))], ['Doelen en gewoontes aanpassen', () => run('settings')], ['Agenda synchroniseren', () => run('calnow')]];
+let mAll = false;
 let layer = null, picks = [], back = null;
 const opt = (l, sub, f) => { picks.push(f); return `<button class="op" data-k="${picks.length - 1}"><span>${esc(l)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`; };
 const plain = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -743,15 +753,15 @@ function found(q) {
 }
 function fillMenu() {
   const q = $('#mq').value.trim(); picks = []; const l = q ? found(q) : [];
-  $('#mres').innerHTML = q ? l.map(x => opt(...x)).join('') + (l.length ? '' : '<p class="mut">Niets gevonden.</p>') + opt('Nieuwe taak: ' + q, '', () => { openItem(null, today()); $('#e_t').value = q; }) : QUICK.map(x => opt(x[0], '', x[1])).join('');
+  $('#mres').innerHTML = q ? l.map(x => opt(...x)).join('') + (l.length ? '' : '<p class="mut">Niets gevonden.</p>') + opt('Nieuwe taak: ' + q, '', () => { openItem(null, today()); $('#e_t').value = q; }) : QUICK.concat(mAll ? EXTRA : []).map(x => opt(x[0], '', x[1])).join('') + (mAll ? '' : `<button class="fold" id="mmore"><span>Meer</span>${CHEV}</button>`);
 }
-const veil = on => { $('#scrim').hidden = !on; if (ready) $('#app').inert = on; };
-const grow = (e, kf, o) => Motion.off ? null : e.animate(kf, { duration: 380, easing: Motion.OUT, ...o });
+const veil = on => { stage(); document.body.classList.toggle('stage', on && layer !== 'drawer'); $('#scrim').hidden = !on; if (ready) $('#app').inert = on; };
+const grow = (e, kf, o) => Motion.off ? null : e.animate(kf, { duration: 340, easing: Motion.OUT, ...o });
 function menu(on) {
   const e = $('#menu'), n = $('nav'); if (on === (layer === 'menu')) return; e.getAnimations().forEach(a => a.cancel());
-  if (on) { shut(); back = document.activeElement; layer = 'menu'; $('#mq').value = ''; fillMenu(); e.hidden = false; veil(true); }
+  if (on) { shut(); back = document.activeElement; layer = 'menu'; $('#mq').value = ''; mAll = false; fillMenu(); e.hidden = false; veil(true); }
   const m = e.getBoundingClientRect(), b = n.getBoundingClientRect(), small = `inset(${m.height - b.height}px ${m.right - b.right}px 0px ${b.left - m.left}px round 36px)`, big = 'inset(0px 0px 0px 0px round 32px)';
-  $('#mb').setAttribute('aria-expanded', on); n.classList.toggle('gone', on);
+  $('#mb').setAttribute('aria-expanded', on); n.classList.toggle('gone', on); if (on) Motion.swap($('#mx .a'), $('#mx .b')); else Motion.swap($('#mx .b'), $('#mx .a'));
   if (on) { grow(e, [{ clipPath: small }, { clipPath: big }], { easing: Motion.SPRING }); grow($('#mres'), [{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }]); if (matchMedia('(pointer:fine)').matches) $('#mq').focus(); else e.focus(); }
   else { layer = null; veil(false); const a = grow(e, [{ clipPath: big }, { clipPath: small, opacity: .4 }], { duration: 220 }); if (a) a.onfinish = () => { if (layer !== 'menu') e.hidden = true; }; else e.hidden = true; back?.isConnected && back.focus({ preventScroll: true }); }
 }
@@ -774,6 +784,7 @@ function shut() { if (layer === 'menu') menu(false); else if (layer === 'drawer'
 const choose = b => { const f = picks[+b.dataset.k]; shut(); f?.(); };
 document.addEventListener('click', e => { const b = e.target.closest('.op'); if (b) choose(b); });
 $('#scrim').addEventListener('click', shut); $('#mb').addEventListener('click', () => ready && menu(true)); $('#mx').addEventListener('click', shut); $('#ham').addEventListener('click', () => ready && drawer(layer !== 'drawer'));
+$('#mres').addEventListener('click', e => { if (!e.target.closest('#mmore')) return; mAll = true; fillMenu(); const l = $('#mres').children; if (!Motion.off) [...l].slice(QUICK.length).forEach((x, i) => Motion.reveal('mm' + i, () => x)); l[QUICK.length]?.focus({ preventScroll: true }); l[l.length - 1]?.scrollIntoView({ block: 'nearest' }); });
 $('#mq').addEventListener('input', fillMenu); $('#mq').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#mres .op'); if (b && $('#mq').value.trim()) choose(b); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && layer) shut(); });
 /* toetsenbord van de telefoon: het zoekveld schuift mee omhoog */
@@ -787,8 +798,8 @@ let nd = null;
   nv.addEventListener('pointermove', e => {
     if (!nd || e.pointerId !== nd.id) return;
     if (!nd.on) { if (hp?.on || Math.abs(e.clientX - nd.x) < 8) return; if (hp) { clearTimeout(hp.t); hp = null; } nd.on = true; nv.setPointerCapture(e.pointerId); nv.classList.add('slide'); }
-    const a = links[0].getBoundingClientRect(), at = Math.max(0, Math.min(links.length - 1, (e.clientX - a.left) / a.width - .5)), v = Math.min(1, Math.abs(e.clientX - nd.lx) / 16);
-    nd.lx = e.clientX; nd.at = at; dp.style.setProperty('--i', at.toFixed(3)); dp.style.setProperty('--v', v.toFixed(2)); near(Math.round(at));
+    const a = links[0].getBoundingClientRect(), raw = (e.clientX - a.left) / a.width - .5, at = Math.max(0, Math.min(links.length - 1, raw)), v = Math.min(1, Math.abs(e.clientX - nd.lx) / 16);
+    nd.lx = e.clientX; nd.at = at; dp.style.setProperty('--i', (at + Motion.rub(raw - at, .2)).toFixed(3)); dp.style.setProperty('--v', v.toFixed(2)); near(Math.round(at));
   });
   const drop = (e, ok) => {
     if (!nd || e.pointerId !== nd.id) return; const d = nd; nd = null; if (!d.on) return; eat(); nv.classList.remove('slide'); dp.style.removeProperty('--v'); near(-1);
@@ -816,8 +827,8 @@ document.addEventListener('pointermove', e => {
   if (!sw.go) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } if (Math.abs(dx) < 14 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
     const i = TABS.indexOf(tab), right = dx > 0; sw.go = $('#dlg').open ? 'dlg' : layer ? layer : right && tab === 'week' && wkView === 'maand' ? 'maand' : right && !i ? 'lade' : 'tab'; sw.dir = right ? 1 : -1; sw.end = sw.go === 'tab' && !TABS[i - sw.dir]; if (sw.go === 'lade') { drawer(true); document.body.classList.remove('dopen'); } }
   const w = DW(), s = sw; s.dx = dx; document.body.classList.add('swipe');
-  if (s.go === 'drawer' || s.go === 'lade') document.body.style.setProperty('--dx', Math.max(0, Math.min(w, (s.go === 'lade' ? 0 : w) + dx)) + 'px');
-  else { const el = s.go === 'dlg' ? $('#dlg') : s.go === 'menu' ? $('#menu') : s.go === 'hold' ? $('#hold') : $('#app'); s.el = el; el.style.translate = (s.end || (s.go !== 'tab' && dx < 0) ? dx * .2 : dx * .7) + 'px'; }
+  if (s.go === 'drawer' || s.go === 'lade') document.body.style.setProperty('--dx', (x => x > w ? w + Motion.rub(x - w, 48) : Math.max(0, x))((s.go === 'lade' ? 0 : w) + dx) + 'px');
+  else { const el = s.go === 'dlg' ? $('#dlg') : s.go === 'menu' ? $('#menu') : s.go === 'hold' ? $('#hold') : $('#app'); s.el = el; el.style.translate = (s.end || (s.go !== 'tab' && dx < 0) ? Motion.rub(dx) : dx * .7) + 'px'; }
 });
 const swiped = ok => {
   const s = sw; sw = null; if (!s?.go) return; document.body.classList.remove('swipe'); eat(); const v = s.dx / (performance.now() - s.t), far = ok && Math.sign(s.dx) === s.dir && (Math.abs(s.dx) > 72 || Math.abs(v) > .5 && Math.abs(s.dx) > 32);
