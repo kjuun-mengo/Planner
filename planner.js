@@ -217,13 +217,13 @@ function agenda(t) {
   const row = x => { const h = x.e ? evRow(x.e, 1, x.lab ? ' nxt' : '') : itemRow(x.i, t, false, 1, x.lab ? ' nxt' : ''); return x.lab ? h.replace('<span class="rt">', `<span class="rt"><em>${x.lab}</em>`) : h; };
   return `${a.length ? `<ul>${a.map(row).join('')}</ul>` : `<p class="mut">${past.length ? 'Alles van vandaag is klaar.' : 'Nog niets gepland.'}</p>`}${past.length ? foldB('past', `Klaar of voorbij: ${past.length}`) + (openB.past ? `<ul>${past.map(row).join('')}</ul>` : '') : ''}`;
 }
-/* alles wat een besluit vraagt bij elkaar: te laat, botsingen, deadlines. De twee belangrijkste staan open */
+/* alles wat een besluit vraagt bij elkaar: botsingen, deadlines. De twee belangrijkste staan open */
 function alerts(t) {
-  const late = all().filter(i => !i.rep && i.d && i.d < t && !i.done).sort((a, b) => a.d.localeCompare(b.d)), cl = clashRows();
+  const cl = clashRows(); // te late taken staan in herplan()
   const soon = all().filter(i => i.by && !i.done && !i.rep && i.d !== t && !(i.d && i.d < t) && diff(t, i.by) <= 7).sort((a, b) => a.by.localeCompare(b.by));
-  const l = [...late.map(i => `<li class="it lt"><button class="tx" data-a="edit" data-id="${esc(i.id)}">${esc(i.t)}<small>was ${nice(i.d)}</small></button><button class="btn" data-a="tod" data-id="${esc(i.id)}">Vandaag</button><button class="btn t" data-a="del" data-id="${esc(i.id)}">Laat los</button></li>`), ...cl, ...soon.map(i => itemRow(i, ''))];
+  const l = [...cl, ...soon.map(i => itemRow(i, ''))];
   if (!l.length) return '';
-  return `<section class="card" id="alerts"><header><h2>Let op</h2><span class="mut">${[late.length && `${late.length} te laat`, cl.length && cnt(cl.length, 'conflict', 'conflicten'), soon.length && cnt(soon.length, 'deadline', 'deadlines')].filter(Boolean).join(', ')}</span></header><ul>${(openB.al ? l : l.slice(0, 2)).join('')}</ul>${l.length > 2 ? foldB('al', openB.al ? 'Toon minder' : `Toon nog ${l.length - 2}`) : ''}</section>`;
+  return `<section class="card" id="alerts"><header><h2>Let op</h2><span class="mut">${[cl.length && cnt(cl.length, 'conflict', 'conflicten'), soon.length && cnt(soon.length, 'deadline', 'deadlines')].filter(Boolean).join(', ')}</span></header><ul>${(openB.al ? l : l.slice(0, 2)).join('')}</ul>${l.length > 2 ? foldB('al', openB.al ? 'Toon minder' : `Toon nog ${l.length - 2}`) : ''}</section>`;
 }
 /* korte naam voor de gewoontetegels, zelfde regels als de widget */
 function shortN(n) {
@@ -264,7 +264,7 @@ function vToday() {
   return `<section class="hero tdy"><div><h1 aria-label="${nice(t)}"><span class="num d">${d.getDate()}</span><span class="m"><small>${DL[dow(t) - 1]}</small>${ML[d.getMonth()]}</span></h1><p>${hr < 12 ? 'Goedemorgen' : hr < 18 ? 'Goedemiddag' : 'Goedenavond'}.${left > 0 ? ` Nog ${cnt(left, 'dag', 'dagen')} tot 2027.` : ''}</p></div>
   <div class="water"><button class="fill" id="glass" data-a="water" data-v="1" aria-label="Glas water toevoegen, 250 ml. Nu ${ltr(w)} van 2 liter"><svg viewBox="0 0 96 128" aria-hidden="true"><defs><clipPath id="cp"><path d="M10 7h76l-7 104a8 8 0 0 1-8 7H25a8 8 0 0 1-8-7z"/></clipPath><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4a6bff"/><stop offset="1" stop-color="#16247d"/></linearGradient></defs><path class="gl" d="M3 3h90l-8 109a13 13 0 0 1-13 12H24a13 13 0 0 1-13-12z"/><g clip-path="url(#cp)"><g id="liq" data-y="${(120 - 100 * Math.min(1, w / WGOAL)).toFixed(1)}"><path d="M0 0Q48 7 96 0V140H0Z" fill="url(#lg)"/><path class="sf" d="M0 0Q48 7 96 0"/></g></g><path class="rim" d="M3 3l8 109a13 13 0 0 0 13 12h48a13 13 0 0 0 13-12L93 3"/></svg></button><div class="wr"><span class="wn"><b data-n="w">${w}/${WGOAL}</b><small data-n="wl">${ltr(w)} van 2 l</small></span><span class="step ${w ? 'open' : ''}"><button id="wmin" data-a="water" data-v="-1" aria-label="Eén glas eraf" ${w ? '' : 'disabled'}>−</button><button id="wplus" data-a="water" data-v="1" aria-label="Eén glas erbij">+</button></span></div></div></section>
   ${gap >= 3 && !act(t) ? `<section class="card note"><h2>Welkom terug</h2><p>${gap} dagen niets ingevuld. Inhalen hoeft niet. Doe vandaag alleen dit: ${esc(p.habits[0]?.n || 'één kleine stap')}.</p></section>` : ''}
-  ${pushCard()}<div class="strips">${dumpBar()}${outStrip(t, x)}</div>
+  ${pushCard()}${herplan(t)}<div class="strips">${dumpBar()}${outStrip(t, x)}</div>
   <div class="g2 now"><div class="col">
   <section class="card top"><header data-day="${t}"><h2>Vandaag</h2><span class="hr">${its.length ? `<span class="mut" data-n="dn">${dn} van ${its.length} gedaan</span>` : ''}<button class="ib" data-a="new" data-d="${t}" aria-label="Taak of afspraak toevoegen">${IC.add}</button></span></header>${its.length ? `<div class="bar thin"><i style="width:${dn / its.length * 100}%"></i></div>` : ''}<div data-day="${t}">${agenda(t)}</div>${free.length ? foldB('free', `Zonder datum: ${fo} open`) + (openB.free ? `<ul data-sort>${free.map(i => itemRow(i, '')).join('')}</ul>` : '') : ''}${calLine()}</section>
   ${alerts(t)}</div><div class="col">
@@ -474,6 +474,29 @@ function freeSlot(from, len, pref, not, days = 10, loc = '') {
   }
   return null;
 }
+/* gemiste taken: per dag het vrije moment dat het dichtst bij de oude tijd ligt. Dichtbij in tijd weegt zwaarder dan snel.
+   Nooit in werktijd, liever niet op feestdagen en vrijgehouden dagen, en voor de uiterste datum. Vanaf anderhalf uur na nu, dan is er altijd nog een melding. */
+const BUSY = /vrij ?houden|vakantie|weekend weg/i;
+function plekken(x, vast) {
+  const t = today(), n = new Date(), nowM = n.getHours() * 60 + n.getMinutes() + 90, len = tlen(x), out = [], max = x.by && x.by >= t ? Math.min(13, diff(t, x.by)) : 13;
+  for (let i = 0; i <= max; i++) {
+    const d = add(t, i), work = P().work.includes(dow(d)) && !isOff(d), straf = FEEST.has(d) || evsOn(d).some(e => !e.tm && BUSY.test(e.t)) ? 240 : 0;
+    const B = [...occ(d, x.id), ...vast.filter(v => v.d === d)], p = x.tm ? Math.round(mins(x.tm) / 15) * 15 : work ? 1140 : 600, c = [p]; for (let m = 480; m + len <= 1290; m += 30) if (m !== p) c.push(m);
+    const vrij = c.sort((a, b) => Math.abs(a - p) - Math.abs(b - p) || a - b).filter(m => m + len <= 1440 && (i || m >= nowM) && !(work && m < WORKH[1] && m + len > WORKH[0]) && B.every(b => { const g = gapFor({ loc: '' }, b); return m >= b.z + g || m + len + g <= b.s; }));
+    const m1 = vrij[0], m2 = vrij.find(m => Math.abs(m - m1) >= 120); // hooguit twee momenten per dag
+    for (const m of [m1, m2]) if (m !== undefined) out.push({ d, tm: clock(m), s: m, z: m + len, loc: '', k: straf + i * 60 + Math.abs(m - p) * 2 });
+  }
+  return out.sort((a, b) => a.k - b.k || a.d.localeCompare(b.d));
+}
+const lateOf = t => all().filter(i => !i.rep && i.d && i.d < t && !i.done).sort((a, b) => (a.by || '9').localeCompare(b.by || '9') || a.d.localeCompare(b.d)), alt = {};
+function voorstel(t) { const vast = []; return lateOf(t).map(x => { const l = plekken(x, vast), v = l.length ? l[(alt[x.id] || 0) % l.length] : null; if (v) vast.push(v); return { x, v, n: l.length }; }); }
+function herplan(t) {
+  const l = voorstel(t); if (!l.length) return '';
+  const rij = ({ x, v, n }) => { const id = `data-id="${esc(x.id)}"`, dag = v && evsOn(v.d).filter(e => !e.tm).map(e => e.t)[0];
+    return `<li class="it hp"><button class="tx" data-a="edit" ${id}>${esc(x.t)}<small>was ${nice(x.d)}${x.tm ? ' ' + esc(x.tm) : ''}${x.by ? (x.by < t ? ', uiterste datum voorbij' : ', uiterlijk ' + nice(x.by)) : ''}</small>${v ? (dag ? `<small>${nice(v.d)} ook: ${esc(dag)}</small>` : '') : '<small>Geen vrij moment gevonden. Kies zelf een moment.</small>'}</button><div class="row">${v ? `<button class="btn p" data-a="plek" ${id} data-d="${v.d}" data-tm="${v.tm}">${nice(v.d)} ${v.tm}</button>` : ''}${n > 1 ? `<button class="btn" data-a="ander" ${id}>Ander moment</button>` : ''}<button class="btn t" data-a="edit" ${id}>Zelf kiezen</button><button class="btn t" data-a="del" ${id}>Laat los</button></div></li>`; };
+  return `<section class="card" id="herplan"><header><h2>Geef een nieuw moment</h2><span class="mut">${cnt(l.length, 'taak', 'taken')}</span></header><ul>${(openB.hp ? l : l.slice(0, 2)).map(rij).join('')}</ul>${l.length > 2 ? foldB('hp', openB.hp ? 'Toon minder' : `Toon nog ${l.length - 2}`) : ''}${l.filter(o => o.v).length > 1 && (openB.hp || l.length <= 2) ? '<div class="row"><button class="btn" data-a="plekall">Alle voorstellen overnemen</button></div>' : ''}</section>`;
+}
+const verplaats = (id, d, tm) => mod(id, x => { if (x.te) x.te = clock(mins(tm) + tlen(x)); x.d = d; x.tm = tm; });
 function clashes(days = 14) {
   const out = [], t = today(); if (!C().ok) return out;
   for (let i = 0; i < days; i++) { const d = add(t, i), B = occ(d); for (let a = 0; a < B.length; a++) for (let b = a + 1; b < B.length; b++) { const x = B[a], y = B[b]; if (x.k === 'it' && y.k === 'it' && x.id === y.id) continue; const lap = y.s < x.z; if (lap || y.s < x.z + gapFor(x, y)) out.push({ d, x, y, lap }); } }
@@ -558,7 +581,9 @@ const A = {
     F.dump = '';
     const r = out[0]; toast(ls.length === 1 ? `${r.t}: ${r.rep ? 'elke ' + r.rep.map(n => DN[n - 1]).join(', ') : r.d ? nice(r.d) : 'zonder datum'}${r.tm ? (r.te ? ' ' : ' om ') + tms(r) : ''}` : `${ls.length} toegevoegd: ${out.filter(x => x.d || x.rep).length} met datum, ${out.filter(x => !x.d && !x.rep).length} zonder.`, () => { ids.forEach(i => put('items', i, null)); F.dump = ls.join('\n'); });
   },
-  tod: b => mod(b.id, x => { x.d = today(); }),
+  plek: b => { const o = S.items[b.id]; verplaats(b.id, b.d, b.tm); delete alt[b.id]; toast(`${nice(b.d)} ${b.tm}.`, () => put('items', b.id, o)); },
+  ander: b => { alt[b.id] = (alt[b.id] || 0) + 1; },
+  plekall: () => { const l = voorstel(today()).filter(o => o.v), o = l.map(({ x }) => [x.id, S.items[x.id]]); l.forEach(({ x, v }) => verplaats(x.id, v.d, v.tm)); toast(`${l.length} taken ingepland.`, () => o.forEach(([i, v]) => put('items', i, v))); },
   del: b => { $('#dlg').open && $('#dlg').close(); removeItem(b.id); },
   line: () => { const v = $('#line').value.trim(); if (!v && !day(today()).line) return $('#line').focus(); setDay(today(), x => { x.line = v; x.lineAt = Date.now(); }); delete F.line; toast(v ? 'Bewaard.' : 'Regel gewist.'); },
   lineedit: () => { F.line = day(today()).line || ''; setTimeout(() => $('#line')?.focus()); },
@@ -721,6 +746,7 @@ const takeHash = async () => {
 };
 const route = () => { shut(); takeHash(); const h = location.hash.slice(1); tab = TABS.includes(h) ? h : 'vandaag'; draw(true); scrollTo(0, 0); };
 addEventListener('hashchange', route);
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'vandaag' && !$('#dlg').open) { go('vandaag'); scrollTo(0, 0); } });
 let last = today();
 setInterval(() => { if (ready && tab === 'vandaag' && !document.hidden && !document.querySelector('dialog[open]')) draw(); }, 6e4);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ready) { if (today() !== last) { last = today(); wkM = rvM = mon(last); more = false; } draw(); autoHevy(); } });
