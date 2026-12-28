@@ -1,4 +1,4 @@
-const C = 'planner-5';
+const C = 'planner-6';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'store.js', 'motion.js', 'planner.js', 'manifest.json', 'icons/icon-192.png'].map(u => new Request(u, { cache: 'reload' }))))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

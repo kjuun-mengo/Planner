@@ -117,7 +117,7 @@ const trainWk = m => [...trained()].filter(d => d >= m && d <= add(m, 6)).length
 const light = d => day(d).energy && day(d).energy <= 2;
 const act = d => { const x = day(d); return !!(Object.values(x.h || {}).some(Boolean) || x.trained || x.line || x.mood || x.energy || glasses(d)); };
 /* water: w is hier getikt, ww in de widget. De som telt. hs = laatste wijziging per vinkje in minuten, de nieuwste wint. */
-const glasses = d => Math.max(0, (day(d).w || 0) + (day(d).ww || 0)), nowMin = () => Math.floor(Date.now() / 60000);
+const glasses = d => Math.max(0, (day(d).w || 0) + (day(d).ww || 0)), nowMin = () => Math.floor(Date.now() / 60000), after = x => Math.max(nowMin(), (x || 0) + 1);
 const GLASS = 0.25, WGOAL = 8; // één tik is 250 ml, doel 2 liter
 const ltr = w => String(w * GLASS).replace('.', ',');
 function wkStats(m) {
@@ -539,17 +539,17 @@ const A = {
   scriptcopy: () => { navigator.clipboard.writeText(GH.script()).then(() => toast('Script gekopieerd. Plak het in Scriptable.')).catch(() => toast('Kopiëren lukte niet. Probeer het opnieuw.')); return false; },
   keycopy: () => { navigator.clipboard.writeText(GH.sleutel()).then(() => toast('Sleutel gekopieerd. Plak hem alleen in Scriptable.')).catch(() => toast('Kopiëren lukte niet. Probeer het opnieuw.')); return false; },
   pushon: () => { GH.aan().then(s => { if (s) { put('meta', 'push', s); toast('Meldingen staan aan.'); } draw(true); }).catch(() => toast('Aanzetten lukte niet. Probeer het opnieuw.')); return false; },
-  habit: b => setDay(today(), x => { x.h = { ...x.h, [b.id]: !(x.h || {})[b.id] }; x.hs = { ...x.hs, [b.id]: nowMin() }; }),
+  habit: b => setDay(today(), x => { x.h = { ...x.h, [b.id]: !(x.h || {})[b.id] }; x.hs = { ...x.hs, [b.id]: after(x.hs?.[b.id]) }; }),
   feel: b => { more = false; setDay(today(), x => { x[b.k] = x[b.k] === +b.v ? null : +b.v; }); },
   water: b => setDay(today(), x => { x.w = Math.max(0, Math.min(20, glasses(today()) + +b.v)) - (x.ww || 0); }),
   more: () => { more = !more; },
-  train: () => setDay(today(), x => { x.trained = !x.trained; x.hs = { ...x.hs, train: nowMin() }; }),
+  train: () => setDay(today(), x => { x.trained = !x.trained; x.hs = { ...x.hs, train: after(x.hs?.train) }; }),
   hevy: () => hevy(), calnow: () => { calNow(); }, qdrop: b => put('calq', b.id, null), ev: b => { openEv(b.i); return false; },
   wview: b => { wkView = b.v; }, mday: b => { moD = b.d; if (b.d.slice(0, 7) !== moM) moM = b.d.slice(0, 7); }, mo: b => { if (+b.n) { const x = new Date(+moM.slice(0, 4), +moM.slice(5) - 1 + +b.n, 1, 12); moM = iso(x).slice(0, 7); moD = moM === today().slice(0, 7) ? today() : iso(x); } else { moM = today().slice(0, 7); moD = today(); } },
   evdel: () => { $('#dlg').close(); change(ed.ev, null); },
   evsave: () => { const t = $('#v_t').value.trim(), d = $('#v_d').value; if (!t || !d) { $(t ? '#v_d' : '#v_t').focus(); return false; } if (!totOk()) return false; const al = $('#e_al').value, a = $('#e_m').value, z = $('#e_z').value, same = a === ed.v0 && z === ed.t0; $('#dlg').close(); change(ed.ev, { t, d, tm: a || null, len: same ? ed.ev.len || 60 : a && z && span(a, z) || 60, ...(String(ed.ev.al?.[0] ?? '') !== al ? { al: al === '' ? null : +al } : {}) }); },
   fix: b => { if (b.k === 'it') { const o = S.items[b.id]; mod(b.id, x => { if (x.te) x.te = clock(mins(b.tm) + tlen(x)); x.d = b.d; x.tm = b.tm; }); toast('Verzet.', () => put('items', b.id, o)); } else { const e = evList().find(x => x.i === b.id); if (e) change(e, { t: e.t, d: b.d, tm: b.tm, len: e.len || 60 }); } },
-  invest: b => { const v = { ...(S.meta.invest || {}) }; v[b.m] = v[b.m] ? 0 : (P().amount || 1); v.at = { ...v.at, [b.m]: nowMin() }; put('meta', 'invest', v); },
+  invest: b => { const v = { ...(S.meta.invest || {}) }; v[b.m] = v[b.m] ? 0 : (P().amount || 1); v.at = { ...v.at, [b.m]: after(v.at?.[b.m]) }; put('meta', 'invest', v); },
   item: b => { const x = S.items[b.id]; if (!x) return; fresh.add(b.id); if (x.rep) setDay(b.d, y => { y.r = { ...y.r, [b.id]: !(y.r || {})[b.id] }; }); else mod(b.id, y => { y.done = !y.done; y.dd = y.done ? today() : null; }); },
   dump: () => {
     const ls = ($('#dump').value || '').split('\n').map(s => s.trim()).filter(Boolean); if (!ls.length) return $('#dump').focus();
@@ -661,7 +661,7 @@ document.addEventListener('contextmenu', e => { if (dr?.on || dr?.touch) e.preve
 const WK = { r: 'rust', s: 'tel', p: 'plan', t: 'train' };
 function fromWidget(h) {
   const q = h.split('-'); if (q[0] !== 'sync') return false;
-  const n36 = z => parseInt(z, 36) || 0, lim = nowMin() + 5, v = n36((q[1] || '').slice(1)); if (!/^v[0-9a-z]+$/.test(q[1] || '') || v > lim) return true;
+  const n36 = z => parseInt(z, 36) || 0, lim = nowMin() + 60, v = n36((q[1] || '').slice(1)); if (!/^v[0-9a-z]+$/.test(q[1] || '') || v > lim) return true;
   const fresh = v > (S.meta.widget?.v || 0); let d = null, m = null; const ch = {}, inv = { ...(S.meta.invest || {}) }; let iv = false;
   for (const k of q.slice(2, 40)) {
     let z;
@@ -682,6 +682,37 @@ function fromWidget(h) {
   if (fresh) put('meta', 'widget', { v }); if (any) toast('Bijgewerkt vanuit je widget.');
   return true;
 }
+/* Widget en app werken elkaar bij via ntfy.sh, met alleen codes: dagnummer, glazen, vinkjes en hun tijdstempel. Het adres staat in de privé-opslag (meta.relay).
+   w = van de widget naar hier, a = van hier naar de widget. Elk bericht bevat de hele stand, dus een gemist of dubbel bericht is geen probleem. */
+const relay = (() => {
+  const get = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const url = k => /^[a-z0-9]{30,60}$/.test(S.meta.relay?.t || '') ? 'https://ntfy.sh/' + S.meta.relay.t + k : null;
+  let busy = false, fresh = false;
+  const stand = () => {
+    const q = P().habits.map(h => h.id).slice(0, 5), tr = trained(), own = new Set(Object.keys(S.days).filter(d => S.days[d].trained)), t = today(), k = [];
+    for (let i = 27; i >= 0; i--) {
+      const d = add(t, -i), x = day(d), bits = q.reduce((a, id, j) => a | ((x.h || {})[id] ? 1 << j : 0), 0) | (own.has(d) ? 32 : 0) | (tr.has(d) && !own.has(d) ? 64 : 0), hs = x.hs || {}, st = [0, 1, 2, 3, 4].map(j => hs[q[j]] || 0).concat(hs.train || 0);
+      if (bits || x.w || x.ww || st.some(Boolean)) k.push([Math.round(Date.UTC(...d.split('-').map((n, j) => j === 1 ? n - 1 : +n)) / 864e5), x.w || 0, x.ww || 0, bits, st.some(Boolean) ? st : []]);
+    }
+    const v = S.meta.invest || {}, i = [...new Set([...Object.keys(v).filter(m => m !== 'at'), ...Object.keys(v.at || {})])].sort().slice(-24).map(m => [m.replace('-0', '-'), v[m] ? 1 : 0, v.at?.[m] || 0]);
+    return JSON.stringify({ q, k, i });
+  };
+  async function binnen() {
+    const u = url('w'); if (!u) return; const c = get('p.rl');
+    const r = await fetch(u + '/json?poll=1&since=' + (c || 'all'), { cache: 'no-store', referrerPolicy: 'no-referrer' }); if (!r.ok) return;
+    const l = (await r.text()).split('\n').filter(Boolean).map(x => { try { return JSON.parse(x); } catch { return {}; } }).filter(m => m.event === 'message' && m.id !== c); if (!l.length) return;
+    if (window.GH && !await GH.vers()) return;
+    for (const m of l) if (/^sync-v[a-z0-9_-]{1,900}$/.test(m.message)) fromWidget(m.message);
+    set('p.rl', l[l.length - 1].id); draw();
+  }
+  async function uit(weg) {
+    const u = url('a'); if (!u || !fresh) return; const s = stand(), [at, last] = [+get('p.rla'), get('p.rlu')]; if (s === last && Date.now() - at < 216e5) return;
+    const r = await fetch(u + '?firebase=no', { method: 'POST', body: s, keepalive: !!weg, referrerPolicy: 'no-referrer' }); if (r.ok) { set('p.rlu', s); set('p.rla', Date.now()); }
+  }
+  const ronde = async () => { if (busy || !ready || document.hidden) return; busy = true; try { if (!fresh) fresh = !window.GH || await GH.vers(); await binnen(); await uit(); } catch {} finally { busy = false; } };
+  setInterval(ronde, 8000); document.addEventListener('visibilitychange', () => { if (document.hidden) { uit(true).catch(() => {}); fresh = false; } else ronde(); });
+  return { ronde, stand };
+})();
 const takeHash = async () => {
   if (!ready || !location.hash.startsWith('#sync-')) return;
   const h = location.hash.slice(1); try { history.replaceState(null, '', '#vandaag'); } catch { location.hash = 'vandaag'; }
