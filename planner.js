@@ -191,8 +191,16 @@ const lnk = (u, n) => safe(u) ? `<a class="btn t" href="${esc(safe(u))}" target=
 /* elk onderdeel een eigen glazen kaart per groep; wat klaar of mislukt is toont eerst alleen de titel */
 const NI = { ask: '<path d="M9 9.500a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17.500v.01"/>', go: '<path d="M6 12h12M13 7l5 5-5 5"/>', ok: '<path d="M6.500 12.500l4 4 7-9"/>', no: '<path d="M12 6.500v7M12 17.500v.01"/>' };
 const ngr = (h, k, l) => l.length ? `<section class="ng${k === 'ask' ? ' ask' : ''}"><h3><i class="nic"><svg viewBox="0 0 24 24" aria-hidden="true">${NI[k]}</svg></i>${h}<span>${l.length}</span></h3><ul class="bl">${l.join('')}</ul></section>` : '';
+/* wat Koen zelf nog moet doen uit Vannacht: 'Begin hier' en wat uit een antwoord volgt. Met id telt het vinkje van de taak zelf */
+const goL = n => [n?.start?.t && { ...n.start, key: n.d + '|start' }, ...arr(n?.ask).map(i => { const a = ansOf(i); return a?.ok && a.doe && { t: a.doe, s: a.ds, u: a.du, key: n.d + '|' + (i.k || i.t) }; })].filter(Boolean);
+const isGd = i => i.id && S.items[i.id] ? !!S.items[i.id].done : !!S.meta.gd?.[i.key];
+const nightN = n => openQ(n?.ask) + goL(n).filter(i => !isGd(i)).length;
+const goBody = n => ngr('Begin hier', 'go', goL(n).map((i, k) => { const g = isGd(i); return `<li${g ? '' : ' class="opn"'}><div><p class="nt1">${g ? `<s>${esc(i.t)}</s>` : esc(i.t)}</p>${i.s && !g ? `<p class="mut">${esc(i.s)}</p>` : ''}</div><div class="gor">${safe(i.u) && !g ? `<a class="btn" href="${esc(safe(i.u))}" target="_blank" rel="noopener">Openen</a>` : ''}<button class="btn${g ? ' t' : ' p'}" id="gd${k}" data-a="gd" data-n="${k}" aria-pressed="${g}">${g ? TICK + 'Gedaan' : 'Gedaan'}</button></div></li>`; }));
+/* nieuws: ongelezen per bericht, op dit toestel */
+let rdN = (() => { try { return JSON.parse(localStorage.nread || '[]'); } catch { return []; } })();
+const nkey = i => (S.meta.news?.at || '') + '|' + (i.u || i.t), unread = () => arr(S.meta.news?.items).filter(i => !rdN.includes(nkey(i)));
+const lees = l => { const nu = arr(S.meta.news?.items).map(nkey); rdN = [...new Set([...rdN, ...l.map(nkey)])].filter(k => nu.includes(k)); try { localStorage.nread = JSON.stringify(rdN); } catch {} };
 const bl = (h, k, l) => ngr(h, k, l.map((i, n) => {
-  if (k === 'go') return `<li><div><p class="nt1">${esc(i.t)}</p>${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}</div>${safe(i.u) ? `<a class="btn p" href="${esc(safe(i.u))}" target="_blank" rel="noopener">Openen</a>` : ''}</li>`;
   const f = 'nx' + k + n, o = openB[f]; return `<li class="fo"><button data-a="fold" data-k="${f}" id="${f}" aria-expanded="${!!o}"><span>${esc(i.t)}</span>${CHEV}</button>${o ? `<div class="nbd">${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}${lnk(i.u, 'Openen')}</div>` : ''}</li>`;
 }));
 /* vragen van Claude: ja, nee of een eigen antwoord; de uurlijkse ronde (:22, 6 tot en met 22 uur) verwerkt het */
@@ -212,16 +220,16 @@ function eveBody(e) {
   const a = arr(e.acts);
   return `${e.t ? `<p>${esc(e.t)}</p>` : ''}${askL(e.ask, 'eve')}${a.length ? `<ul class="bl">${a.map((i, k) => { const it = S.items[i.id]; return `<li><div><p>${it?.done ? '<s>' + esc(i.t) + '</s>' : esc(i.t)}</p><p class="mut">${[i.from && 'uit ' + esc(i.from), i.m && esc(i.m) + ' min', i.by && 'uiterlijk ' + nice(i.by), i.s && esc(i.s)].filter(Boolean).join(', ')}</p></div><div class="row">${it ? `<button class="btn t" data-a="edit" data-id="${esc(i.id)}" data-d="${esc(it.d || '')}">${it.done ? 'Gedaan' : 'Bekijk'}</button>` : `<button class="btn" data-a="evadd" data-n="${k}">Zet in planner</button>`}${lnk(i.u, 'Openen')}</div></li>`; }).join('')}</ul>` : '<p class="mut">Geen acties nodig.</p>'}`;
 }
-const nightBody = n => askL(n.ask, 'night') + bl('Begin hier', 'go', n.start?.t ? [n.start] : []) + bl('Klaar', 'ok', arr(n.done)) + bl('Niet gelukt', 'no', arr(n.fail));
+const nightBody = n => askL(n.ask, 'night') + goBody(n) + bl('Klaar', 'ok', arr(n.done)) + bl('Niet gelukt', 'no', arr(n.fail));
 function newsBody() {
   const l = arr(S.meta.news?.items);
-  return l.length ? `<ul class="nws">${l.map((i, k) => { const o = openB['n' + k]; return `<li><button data-a="fold" data-k="n${k}" aria-expanded="${!!o}"><span>${esc(i.t)}</span><small>${[esc(i.b || ''), /^\d{4}-\d\d-\d\d$/.test(i.p || '') && nice(i.p)].filter(Boolean).join(', ')}</small></button>${o ? `<div class="nb"><p>${esc(i.s)}</p>${i.w ? `<p class="mut">${esc(i.w)}</p>` : ''}${lnk(i.u, 'Lees het artikel')}</div>` : ''}</li>`; }).join('')}</ul>` : '<p class="mut">Je overzicht verschijnt hier elke ochtend rond 7.00 uur.</p>';
+  return l.length ? `<ul class="nws">${l.map((i, k) => { const o = openB['n' + k], v = !rdN.includes(nkey(i)); return `<li${v ? ' class="unr"' : ''}><button data-a="fold" data-k="n${k}" id="nb${k}" aria-expanded="${!!o}"><span>${v ? '<i class="urd" aria-label="Ongelezen"></i>' : ''}${esc(i.t)}</span><small>${[esc(i.b || ''), /^\d{4}-\d\d-\d\d$/.test(i.p || '') && nice(i.p)].filter(Boolean).join(', ')}</small></button>${o ? `<div class="nb"><p>${esc(i.s)}</p>${i.w ? `<p class="mut">${esc(i.w)}</p>` : ''}${lnk(i.u, 'Lees het artikel')}</div>` : ''}</li>`; }).join('')}</ul>${unread().length ? '<div class="row"><button class="btn" id="nall" data-a="nall">Alles gelezen</button></div>' : `<p class="ok">${TICK}Alles gelezen</p>`}` : '<p class="mut">Je overzicht verschijnt hier elke ochtend rond 7.00 uur.</p>';
 }
 function outStrip(t, x) {
   const { eve: e, night: n, news: w } = S.meta, l = [lineTile(x)], nw = (k, m) => !!m?.at && seenB[k] !== m.at;
   if (e?.d === t) { const o = arr(e.acts).filter(i => !S.items[i.id]?.done).length; const q = openQ(e.ask); l.push(['eve', 'Avond', q ? cnt(q, 'vraag', 'vragen') : o ? cnt(o, 'actie', 'acties') : 'niets open', q || nw('eve', e)]); }
-  if (n?.d === t) { const q = openQ(n.ask), d = arr(n.done).length; l.push(['night', 'Vannacht', q ? cnt(q, 'vraag', 'vragen') : `${d} klaar`, q || nw('night', n)]); }
-  const ni = arr(w?.items); l.push(['news', 'Nieuws', ni.length ? cnt(ni.length, 'bericht', 'berichten') : 'morgenochtend', nw('news', w) && ni.length]);
+  if (n?.d === t) { const q = nightN(n), d = arr(n.done).length; l.push(['night', 'Vannacht', q ? `${q} open` : `${d} klaar`, q || nw('night', n)]); }
+  const ni = arr(w?.items); l.push(['news', 'Nieuws', ni.length ? cnt(ni.length, 'bericht', 'berichten') : 'morgenochtend', unread().length]);
   return strip(l, () => pan === 'line' ? lineBody(x) : pan === 'eve' ? eveBody(e) : pan === 'night' ? nightBody(n) : newsBody());
 }
 /* agenda van vandaag: wat voorbij of al langer klaar is klapt in, de eerstvolgende licht op */
@@ -648,7 +656,13 @@ const A = {
   goday: b => { if (b.d < today() && wkM === mon(today())) openB.pastw = true; setTimeout(() => $('#d_' + b.d)?.scrollIntoView({ block: 'start', behavior: Motion.off ? 'auto' : 'smooth' })); },
   gogrp: b => { $('#g_' + b.k)?.scrollIntoView({ block: 'start', behavior: Motion.off ? 'auto' : 'smooth' }); return false; },
   pan: b => { openPan(pan === b.k ? null : b.k); },
-  fold: b => { openB[b.k] = !(openB[b.k] ?? !!b.def); },
+  fold: b => { openB[b.k] = !(openB[b.k] ?? !!b.def); if (/^n\d+$/.test(b.k) && openB[b.k]) lees([S.meta.news.items[b.k.slice(1)]]); },
+  nall: () => { lees(arr(S.meta.news?.items)); },
+  gd: b => {
+    const n = S.meta.night, i = goL(n)[b.n]; if (!i) return; const it = i.id && S.items[i.id], was = isGd(i);
+    const zet = v => { if (it) mod(i.id, x => { x.done = v; }); else put('meta', 'gd', Object.fromEntries([...Object.entries(S.meta.gd || {}).filter(e => e[0] !== i.key && e[0].startsWith(n.d)), ...(v ? [[i.key, Date.now()]] : [])])); };
+    zet(!was); toast(was ? 'Staat weer open.' : 'Gedaan.', () => { zet(was); draw(true); });
+  },
   ans: b => {
     const i = arr(S.meta[b.w]?.ask)[b.n], id = b.w + b.n; if (!i) return;
     if (b.v === 'anders') { openB.ans = openB.ans === id ? null : id; F.antx = ''; if (openB.ans) setTimeout(() => $('#antx')?.focus()); return; }
