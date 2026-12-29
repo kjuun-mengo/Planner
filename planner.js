@@ -154,6 +154,8 @@ const IC = { up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M
 const hm = n => new Date(n).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
 const cnt = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const openB = {}, fresh = new Set();
+/* net afgevinkt: nog even zichtbaar met vinkje, daarna uit het overzicht (terug te vinden onder Klaar of voorbij) */
+const kort = id => { fresh.add(id); setTimeout(() => { fresh.delete(id); if (ready && tab === 'vandaag' && !document.querySelector('dialog[open]')) draw(); }, 2500); };
 const foldB = (k, txt) => `<button class="fold" id="fo_${k}" data-a="fold" data-k="${k}" aria-expanded="${!!openB[k]}"><span>${txt}</span>${CHEV}</button>`;
 /* tegels: titel met stand van zaken. Eén paneel tegelijk open, direct onder de eigen rij */
 let pan = null;
@@ -192,7 +194,9 @@ const lnk = (u, n) => safe(u) ? `<a class="btn t" href="${esc(safe(u))}" target=
 const NI = { ask: '<path d="M9 9.500a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17.500v.01"/>', go: '<path d="M6 12h12M13 7l5 5-5 5"/>', ok: '<path d="M6.500 12.500l4 4 7-9"/>', no: '<path d="M12 6.500v7M12 17.500v.01"/>' };
 const ngr = (h, k, l) => l.length ? `<section class="ng${k === 'ask' ? ' ask' : ''}"><h3><i class="nic"><svg viewBox="0 0 24 24" aria-hidden="true">${NI[k]}</svg></i>${h}<span>${l.length}</span></h3><ul class="bl">${l.join('')}</ul></section>` : '';
 /* wat Koen zelf nog moet doen uit Vannacht: 'Begin hier' en wat uit een antwoord volgt. Met id telt het vinkje van de taak zelf */
-const goL = n => [n?.start?.t && { ...n.start, key: n.d + '|start' }, ...arr(n?.ask).map(i => { const a = ansOf(i); return a?.ok && a.doe && { t: a.doe, s: a.ds, u: a.du, key: n.d + '|' + (i.k || i.t) }; })].filter(Boolean);
+/* af of op een latere dag gezet: dan hoort een taak niet meer in de overzichten op Vandaag */
+const straks = id => { const x = S.items[id]; return !!x && (!!x.done || !x.rep && x.d > today()); };
+const goL = n => (n => [n?.start?.t && { ...n.start, key: n.d + '|start' }, ...arr(n?.ask).map(i => { const a = ansOf(i); return a?.ok && a.doe && { t: a.doe, s: a.ds, u: a.du, ...(a.di ? { id: a.di } : {}), key: n.d + '|' + (i.k || i.t) }; })].filter(Boolean))(n).filter(i => !straks(i.id) && !S.meta.gd?.[i.key]);
 const isGd = i => i.id && S.items[i.id] ? !!S.items[i.id].done : !!S.meta.gd?.[i.key];
 const nightN = n => openQ(n?.ask) + goL(n).filter(i => !isGd(i)).length;
 const goBody = n => ngr('Begin hier', 'go', goL(n).map((i, k) => { const g = isGd(i); return `<li${g ? '' : ' class="opn"'}><div><p class="nt1">${g ? `<s>${esc(i.t)}</s>` : esc(i.t)}</p>${i.s && !g ? `<p class="mut">${esc(i.s)}</p>` : ''}</div><div class="gor">${i.id && S.items[i.id] && !g ? `<button class="btn" data-a="edit" data-id="${esc(i.id)}" data-d="${esc(S.items[i.id].d || '')}">Bekijk</button>` : safe(i.u) && !g ? `<a class="btn" href="${esc(safe(i.u))}" target="_blank" rel="noopener">Openen</a>` : ''}<button class="btn${g ? ' t' : ' p'}" id="gd${k}" data-a="gd" data-n="${k}" aria-pressed="${g}">${g ? TICK + 'Gedaan' : 'Gedaan'}</button></div></li>`; }));
@@ -217,8 +221,8 @@ function askL(l, w) {
   }));
 }
 function eveBody(e) {
-  const a = arr(e.acts);
-  return `${e.t ? `<p>${esc(e.t)}</p>` : ''}${askL(e.ask, 'eve')}${a.length ? `<ul class="bl">${a.map((i, k) => { const it = S.items[i.id]; return `<li><div><p>${it?.done ? '<s>' + esc(i.t) + '</s>' : esc(i.t)}</p><p class="mut">${[i.from && 'uit ' + esc(i.from), i.m && esc(i.m) + ' min', i.by && 'uiterlijk ' + nice(i.by), i.s && esc(i.s)].filter(Boolean).join(', ')}</p></div><div class="row">${it ? `<button class="btn t" data-a="edit" data-id="${esc(i.id)}" data-d="${esc(it.d || '')}">${it.done ? 'Gedaan' : 'Bekijk'}</button>` : `<button class="btn" data-a="evadd" data-n="${k}">Zet in planner</button>`}${lnk(i.u, 'Openen')}</div></li>`; }).join('')}</ul>` : '<p class="mut">Geen acties nodig.</p>'}`;
+  const a = arr(e.acts), op = a.filter(i => !straks(i.id)).length;
+  return `${e.t ? `<p>${esc(e.t)}</p>` : ''}${askL(e.ask, 'eve')}${op ? `<ul class="bl">${a.map((i, k) => { const it = S.items[i.id]; return straks(i.id) ? '' : `<li><div><p>${it?.done ? '<s>' + esc(i.t) + '</s>' : esc(i.t)}</p><p class="mut">${[i.from && 'uit ' + esc(i.from), i.m && esc(i.m) + ' min', i.by && 'uiterlijk ' + nice(i.by), i.s && esc(i.s)].filter(Boolean).join(', ')}</p></div><div class="row">${it ? `<button class="btn t" data-a="edit" data-id="${esc(i.id)}" data-d="${esc(it.d || '')}">${it.done ? 'Gedaan' : 'Bekijk'}</button>` : `<button class="btn" data-a="evadd" data-n="${k}">Zet in planner</button>`}${lnk(i.u, 'Openen')}</div></li>`; }).join('')}</ul>` : `<p class="mut">${a.length ? 'Alles is klaar of gepland.' : 'Geen acties nodig.'}</p>`}`;
 }
 const nightBody = n => askL(n.ask, 'night') + goBody(n) + bl('Klaar', 'ok', arr(n.done)) + bl('Niet gelukt', 'no', arr(n.fail));
 function newsBody() {
@@ -227,7 +231,7 @@ function newsBody() {
 }
 function outStrip(t, x) {
   const { eve: e, night: n, news: w } = S.meta, l = [lineTile(x)], nw = (k, m) => !!m?.at && seenB[k] !== m.at;
-  if (e?.d === t) { const o = arr(e.acts).filter(i => !S.items[i.id]?.done).length; const q = openQ(e.ask); l.push(['eve', 'Avond', q ? cnt(q, 'vraag', 'vragen') : o ? cnt(o, 'actie', 'acties') : 'niets open', q || nw('eve', e)]); }
+  if (e?.d === t) { const o = arr(e.acts).filter(i => !straks(i.id)).length; const q = openQ(e.ask); l.push(['eve', 'Avond', q ? cnt(q, 'vraag', 'vragen') : o ? cnt(o, 'actie', 'acties') : 'niets open', q || nw('eve', e)]); }
   if (n?.d === t) { const q = nightN(n), d = arr(n.done).length; l.push(['night', 'Vannacht', q ? `${q} open` : `${d} klaar`, q || nw('night', n)]); }
   const ni = arr(w?.items); l.push(['news', 'Nieuws', ni.length ? cnt(ni.length, 'bericht', 'berichten') : 'morgenochtend', unread().length]);
   return strip(l, () => pan === 'line' ? lineBody(x) : pan === 'eve' ? eveBody(e) : pan === 'night' ? nightBody(n) : newsBody());
@@ -248,7 +252,7 @@ function agenda(t) {
 /* alles wat een besluit vraagt bij elkaar: botsingen, deadlines. De twee belangrijkste staan open */
 function alerts(t) {
   const cl = clashRows(); // te late taken staan in herplan()
-  const soon = all().filter(i => i.by && !i.done && !i.rep && i.d !== t && !(i.d && i.d < t) && diff(t, i.by) <= 7).sort((a, b) => a.by.localeCompare(b.by));
+  const soon = all().filter(i => i.by && !i.done && !i.rep && (!i.d || i.d > t && i.by <= t) && diff(t, i.by) <= 7).sort((a, b) => a.by.localeCompare(b.by));
   const l = [...cl, ...soon.map(i => itemRow(i, ''))];
   if (!l.length) return '';
   return `<section class="card" id="alerts"><header><h2>Let op</h2><span class="mut">${[cl.length && cnt(cl.length, 'conflict', 'conflicten'), soon.length && cnt(soon.length, 'deadline', 'deadlines')].filter(Boolean).join(', ')}</span></header><ul>${(openB.al ? l : l.slice(0, 2)).join('')}</ul>${l.length > 2 ? foldB('al', openB.al ? 'Toon minder' : `Toon nog ${l.length - 2}`) : ''}</section>`;
@@ -287,7 +291,7 @@ function vToday() {
   const hs = low ? p.habits.slice(0, 1) : p.habits, hd = hs.filter(h => (x.h || {})[h.id]).length, dtk = evsOn(t).filter(isTk), dn = its.filter(i => isDone(i, t)).length + dtk.filter(evDone).length, dt = its.length + dtk.length;
   const hr = new Date().getHours(), w = glasses(t);
   const last = Object.keys(S.days).filter(k => k < t && act(k)).sort().pop(), gap = last ? diff(last, t) - 1 : 0;
-  const free = all().filter(i => !i.d && !i.rep && (!i.done || i.dd === t)).sort((a, b) => !!a.done - !!b.done || ord(a) - ord(b)), fo = free.filter(i => !i.done).length;
+  const free = all().filter(i => !i.d && !i.rep && (!i.done || fresh.has(i.id))).sort((a, b) => !!a.done - !!b.done || ord(a) - ord(b)), fo = free.filter(i => !i.done).length;
   const n = trainWk(mon(t)), ym = t.slice(0, 7), inv = (S.meta.invest || {})[ym], left = diff(t, '2027-01-01');
   return `<section class="hero tdy"><div><h1 aria-label="${nice(t)}"><span class="num d">${d.getDate()}</span><span class="m"><small>${DL[dow(t) - 1]}</small>${ML[d.getMonth()]}</span></h1><p>${hr < 12 ? 'Goedemorgen' : hr < 18 ? 'Goedemiddag' : 'Goedenavond'}.${left > 0 ? ` Nog ${cnt(left, 'dag', 'dagen')} tot 2027.` : ''}</p></div>
   <div class="water"><button class="fill" id="glass" data-a="water" data-v="1" aria-label="Glas water toevoegen, 250 ml. Nu ${ltr(w)} van 2 liter"><svg viewBox="0 0 96 128" aria-hidden="true"><defs><clipPath id="cp"><path d="M10 7h76l-7 104a8 8 0 0 1-8 7H25a8 8 0 0 1-8-7z"/></clipPath><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4a6bff"/><stop offset="1" stop-color="#16247d"/></linearGradient></defs><path class="gl" d="M3 3h90l-8 109a13 13 0 0 1-13 12H24a13 13 0 0 1-13-12z"/><g clip-path="url(#cp)"><g id="liq" data-y="${(120 - 100 * Math.min(1, w / WGOAL)).toFixed(1)}"><path d="M0 0Q48 7 96 0V140H0Z" fill="url(#lg)"/><path class="sf" d="M0 0Q48 7 96 0"/></g></g><path class="rim" d="M3 3l8 109a13 13 0 0 0 13 12h48a13 13 0 0 0 13-12L93 3"/></svg></button><div class="wr"><span class="wn"><b data-n="w">${w}/${WGOAL}</b><small data-n="wl">${ltr(w)} van 2 l</small></span><span class="step ${w ? 'open' : ''}"><button id="wmin" data-a="water" data-v="-1" aria-label="Eén glas eraf" ${w ? '' : 'disabled'}>−</button><button id="wplus" data-a="water" data-v="1" aria-label="Eén glas erbij">+</button></span></div></div></section>
@@ -650,11 +654,11 @@ const A = {
     if (SPT.test(e.t)) {
       if (b.d > today()) return toast('Een training vink je af op de dag zelf.');
       if (evDone(e) && !day(b.d).trained) return toast('Deze training komt uit Hevy en blijft staan.');
-      fresh.add(b.i); return setDay(b.d, x => { x.trained = !x.trained; x.hs = { ...x.hs, train: after(x.hs?.train) }; });
+      kort(b.i); return setDay(b.d, x => { x.trained = !x.trained; x.hs = { ...x.hs, train: after(x.hs?.train) }; });
     }
-    fresh.add(b.i); const k = evKey(e), on = !evDone(e); setDay(b.d, x => { x.ev = Object.fromEntries([...Object.entries(x.ev || {}).filter(y => y[0] !== k), ...(on ? [[k, 1]] : [])]); });
+    kort(b.i); const k = evKey(e), on = !evDone(e); setDay(b.d, x => { x.ev = Object.fromEntries([...Object.entries(x.ev || {}).filter(y => y[0] !== k), ...(on ? [[k, 1]] : [])]); });
   },
-  item: b => { const x = S.items[b.id]; if (!x) return; fresh.add(b.id); if (x.rep) setDay(b.d, y => { y.r = { ...y.r, [b.id]: !(y.r || {})[b.id] }; }); else mod(b.id, y => { y.done = !y.done; y.dd = y.done ? today() : null; }); },
+  item: b => { const x = S.items[b.id]; if (!x) return; kort(b.id); if (x.rep) setDay(b.d, y => { y.r = { ...y.r, [b.id]: !(y.r || {})[b.id] }; }); else mod(b.id, y => { y.done = !y.done; y.dd = y.done ? today() : null; }); },
   dump: () => {
     const ls = ($('#dump').value || '').split('\n').map(s => s.trim()).filter(Boolean); if (!ls.length) return $('#dump').focus();
     const ids = [], out = [];
@@ -676,7 +680,7 @@ const A = {
   nall: () => { lees(arr(S.meta.news?.items)); },
   gd: b => {
     const n = S.meta.night, i = goL(n)[b.n]; if (!i) return; const it = i.id && S.items[i.id], was = isGd(i);
-    const zet = v => { if (it) mod(i.id, x => { x.done = v; }); else put('meta', 'gd', Object.fromEntries([...Object.entries(S.meta.gd || {}).filter(e => e[0] !== i.key && e[0].startsWith(n.d)), ...(v ? [[i.key, Date.now()]] : [])])); };
+    const zet = v => { if (it) mod(i.id, x => { x.done = v; x.dd = v ? today() : null; }); else put('meta', 'gd', Object.fromEntries([...Object.entries(S.meta.gd || {}).filter(e => e[0] !== i.key && e[0].startsWith(n.d)), ...(v ? [[i.key, Date.now()]] : [])])); };
     zet(!was); toast(was ? 'Staat weer open.' : 'Gedaan.', () => { zet(was); draw(true); });
   },
   ans: b => {
@@ -692,7 +696,7 @@ const A = {
   edit: b => { openTaak(b.id, b.d); return false; }, tkw: () => { openItem(ed.id, ed.d); return false; },
   stap: b => {
     let vol; mod(ed.id, y => { const s = y.sp[b.n]; s.ok = !s.ok; vol = y.sp.every(q => q.ok); if (vol) { y.done = true; y.dd = today(); } else if (y.done) { y.done = false; y.dd = null; } });
-    if (vol) { fresh.add(ed.id); toast('Alle stappen klaar. Taak afgevinkt.'); } taakV();
+    if (vol) { kort(ed.id); toast('Alle stappen klaar. Taak afgevinkt.'); } taakV();
   },
   tkg: () => { const { id, d } = ed, was = isDone(S.items[id], d); A.item({ id, d }); if (was) return taakV(); $('#dlg').close(); toast('Gedaan.', () => { A.item({ id, d }); draw(true); }); },
   tkm: () => {
