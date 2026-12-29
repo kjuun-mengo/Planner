@@ -223,8 +223,8 @@ function agenda(t) {
   const L = [...evsOn(t).map(e => ({ k: e.tm || '00', e })), ...itemsOn(t).map(i => ({ k: i.tm || '99', i }))].sort((x, y) => x.k.localeCompare(y.k));
   for (const x of L) {
     const tm = (x.e || x.i).tm, st = tm ? mins(tm) : null, en = x.e && tm ? (x.e.dl > t ? 1440 : st + (x.e.len || (x.e.e ? mins(x.e.e) - st : 60))) : x.i && tm && x.i.te ? st + tlen(x.i) : st;
-    if (x.i ? isDone(x.i, t) && !fresh.has(x.i.id) : tm && en <= nm) { past.push(x); continue; }
-    if (!nx && tm && en >= nm && !(x.i && isDone(x.i, t))) { nx = x; x.lab = st <= nm ? 'nu' : st - nm < 60 ? `over ${st - nm} min` : `over ${Math.floor((st - nm) / 60)} u${(st - nm) % 60 ? ' ' + (st - nm) % 60 : ''}`; }
+    if (x.i ? isDone(x.i, t) && !fresh.has(x.i.id) : isTk(x.e) ? evDone(x.e) && !fresh.has(x.e.i) : tm && en <= nm) { past.push(x); continue; }
+    if (!nx && tm && en >= nm && !(x.i ? isDone(x.i, t) : evDone(x.e))) { nx = x; x.lab = st <= nm ? 'nu' : st - nm < 60 ? `over ${st - nm} min` : `over ${Math.floor((st - nm) / 60)} u${(st - nm) % 60 ? ' ' + (st - nm) % 60 : ''}`; }
     a.push(x);
   }
   const row = x => { const h = x.e ? evRow(x.e, 1, x.lab ? ' nxt' : '') : itemRow(x.i, t, false, 1, x.lab ? ' nxt' : ''); return x.lab ? h.replace('<span class="rt">', `<span class="rt"><em>${x.lab}</em>`) : h; };
@@ -269,7 +269,7 @@ function pushCard() {
 window.GH?.klaar.then(() => { const go = () => { if (!ready) return setTimeout(go, 500); const s = GH.sub(); if (s && s.endpoint !== S.meta.push?.endpoint) put('meta', 'push', s); draw(); }; go(); });
 function vToday() {
   const t = today(), d = D(t), p = P(), x = day(t), its = itemsOn(t), low = light(t) && !more;
-  const hs = low ? p.habits.slice(0, 1) : p.habits, hd = hs.filter(h => (x.h || {})[h.id]).length, dn = its.filter(i => isDone(i, t)).length;
+  const hs = low ? p.habits.slice(0, 1) : p.habits, hd = hs.filter(h => (x.h || {})[h.id]).length, dtk = evsOn(t).filter(isTk), dn = its.filter(i => isDone(i, t)).length + dtk.filter(evDone).length, dt = its.length + dtk.length;
   const hr = new Date().getHours(), w = glasses(t);
   const last = Object.keys(S.days).filter(k => k < t && act(k)).sort().pop(), gap = last ? diff(last, t) - 1 : 0;
   const free = all().filter(i => !i.d && !i.rep && (!i.done || i.dd === t)).sort((a, b) => !!a.done - !!b.done || ord(a) - ord(b)), fo = free.filter(i => !i.done).length;
@@ -279,7 +279,7 @@ function vToday() {
   ${gap >= 3 && !act(t) ? `<section class="card note"><h2>Welkom terug</h2><p>${gap} dagen niets ingevuld. Inhalen hoeft niet. Doe vandaag alleen dit: ${esc(p.habits[0]?.n || 'één kleine stap')}.</p></section>` : ''}
   ${pushCard()}${herplan(t)}<div class="strips">${dumpBar()}${outStrip(t, x)}</div>
   <div class="g2 now"><div class="col">
-  <section class="card top"><header data-day="${t}"><h2>Vandaag</h2><span class="hr">${its.length ? `<span class="mut" data-n="dn">${dn} van ${its.length} gedaan</span>` : ''}<button class="ib" data-a="new" data-d="${t}" aria-label="Taak of afspraak toevoegen">${IC.add}</button></span></header>${its.length ? `<div class="bar thin"><i style="width:${dn / its.length * 100}%"></i></div>` : ''}<div data-day="${t}">${agenda(t)}</div>${free.length ? foldB('free', `Zonder datum: ${fo} open`) + (openB.free ? `<ul data-sort>${free.map(i => itemRow(i, '')).join('')}</ul>` : '') : ''}${calLine()}</section>
+  <section class="card top"><header data-day="${t}"><h2>Vandaag</h2><span class="hr">${dt ? `<span class="mut" data-n="dn">${dn} van ${dt} gedaan</span>` : ''}<button class="ib" data-a="new" data-d="${t}" aria-label="Taak of afspraak toevoegen">${IC.add}</button></span></header>${dt ? `<div class="bar thin"><i style="width:${dn / dt * 100}%"></i></div>` : ''}<div data-day="${t}">${agenda(t)}</div>${free.length ? foldB('free', `Zonder datum: ${fo} open`) + (openB.free ? `<ul data-sort>${free.map(i => itemRow(i, '')).join('')}</ul>` : '') : ''}${calLine()}</section>
   ${alerts(t)}</div><div class="col">
   <section class="card"><header><h2>Dagritme</h2><span class="mut" data-n="hd">${hd} van ${hs.length} gedaan</span></header><ul class="hb">${hs.map(h => { const y = !!(x.h || {})[h.id]; return `<li><button class="hbt" id="h${esc(h.id)}" role="checkbox" aria-checked="${y}" aria-label="${esc(h.n)}" data-a="habit" data-id="${esc(h.id)}"><i class="hc"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M6.5 12.5l4 4 7.500-9"/></svg></i><span>${esc(shortN(h.n))}</span><span class="dots" aria-hidden="true">${[6,5,4,3,2,1,0].map(i => `<i class="${(day(add(t, -i)).h || {})[h.id] ? 'on' : ''} ${i ? '' : 'now'}"></i>`).join('')}</span></button></li>`; }).join('')}</ul>${light(t) ? `<div class="row sp"><span class="mut">Lichte dag. Eén ding is genoeg.</span><button class="btn t" data-a="more">${more ? 'Weer licht' : 'Toch alles'}</button></div>` : ''}${feel(x)}</section>
   <section class="card"><header><h2>Doelen</h2></header><div class="gt">
@@ -404,19 +404,38 @@ function toast(msg, undo) {
 /* ---------- dialogen ---------- */
 let ed = null;
 { const d = $('#dlg'), dc = d.close.bind(d); d.close = () => { Motion.closeTo(d); dc(); }; d.addEventListener('cancel', () => Motion.closeTo(d)); }
-const openDlg = () => { const d = $('#dlg'); d.style.animation = ''; stage(); d.showModal(); d.scrollTop = 0; Motion.openFrom(d); };
+const openDlg = cal => { const d = $('#dlg'); d.classList.toggle('cal', !!cal); d.style.animation = ''; stage(); d.showModal(); d.scrollTop = 0; Motion.openFrom(d); };
 /* stage the focus: de rest van het scherm wijkt terug terwijl je met één ding bezig bent */
 const stage = () => document.documentElement.style.setProperty('--oy', scrollY + innerHeight / 2 + 'px');
 const tog = (sel, a) => `<div class="tog">${DN.map((n, i) => `<button type="button" data-a="${a}" data-n="${i + 1}" aria-pressed="${sel.includes(i + 1)}">${n}</button>`).join('')}</div>`;
-/* Van en Tot; Tot is optioneel. Verschuif je Van, dan schuift Tot mee */
-const HINT = 'Tot is optioneel. Laat het leeg voor één tijdstip.';
-const vanTot = (a, b, ev) => { ed.v0 = a || ''; ed.t0 = b || ''; ed.vl = a || ''; ed.h = ev ? 'Laat Van leeg voor een hele dag. Zonder Tot duurt het een uur.' : HINT; return `<div class="two"><label>Van<input type="time" id="e_m" value="${esc(ed.v0)}"></label><label>Tot<input type="time" id="e_z" value="${esc(ed.t0)}"></label></div><p class="mut thint" id="e_h" role="status">${ed.h}</p>`; };
-const totOk = () => { const a = $('#e_m').value, b = $('#e_z').value; if (!b || a === ed.v0 && b === ed.t0 || a && span(a, b)) return true; $('#e_h').textContent = a ? 'Tot moet na Van liggen, met hooguit twaalf uur ertussen.' : 'Vul ook Van in.'; $('#e_h').classList.add('cerr'); $(a ? '#e_z' : '#e_m').focus(); return false; };
+/* Taak en afspraak hebben de indeling van Apple Agenda. Het echte veld ligt onzichtbaar over de tekst: zo opent de kiezer van iOS en bepaalt iOS niet de breedte */
+const shown = e => e.tagName === 'SELECT' ? e.selectedOptions[0]?.text : !e.value ? e.dataset.leeg : e.type === 'date' ? `${D(e.value).getDate()} ${MN[D(e.value).getMonth()]} ${e.value.slice(0, 4)}` : e.value;
+const pill = (id, type, v, name, leeg) => `<span class="pl"><span aria-hidden="true"></span><input type="${type}" id="${id}" value="${esc(v || '')}" aria-label="${name}" data-leeg="${leeg}"></span>`;
+const selRow = (name, id, opts) => `<label class="fr"><span>${name}</span><span class="pl sl"><span aria-hidden="true"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg><select id="${id}">${opts}</select></span></label>`;
+const repTxt = () => ed.rep?.length ? [...ed.rep].sort().map(n => DN[n - 1]).join(', ') : 'Nooit';
+function syncDlg() {
+  if (!$('#dlg').classList.contains('cal')) return;
+  for (const e of document.querySelectorAll('#dlg .pl>input,#dlg .pl>select')) e.parentNode.firstChild.textContent = shown(e) || '';
+  if ($('#e_rv')) $('#e_rv').textContent = repTxt();
+  if (!$('#e_a')) return; const all = $('#e_a').checked, a = $('#e_m').value, z = $('#e_z').value, d = ($('#e_d') || $('#v_d')).value;
+  $('#e_m').parentNode.hidden = $('#e_zr').hidden = all; $('#e_zd').textContent = a && z && z <= a && d ? nice(add(d, 1)) : '';
+}
+const wanneer = (dId, d, a, b) => { ed.v0 = a || ''; ed.t0 = b || ''; ed.vl = a || ''; return `<div class="grp"><label class="fr"><span>Hele dag</span><input type="checkbox" role="switch" class="swi" id="e_a" ${a ? '' : 'checked'}></label><div class="fr"><span>Begint</span><span class="wnn">${pill(dId, 'date', d, 'Begint, datum', 'Geen datum')}${pill('e_m', 'time', a, 'Begint, tijd', 'Tijd')}</span></div><div class="fr" id="e_zr"><span>Eindigt</span><span class="wnn"><span class="mut" id="e_zd"></span>${pill('e_z', 'time', b, 'Eindigt, tijd', 'Geen')}</span></div></div><p class="thint" id="e_h" role="status"></p>`; };
+const kop = (t, a) => `<header class="dh"><button class="ib" type="button" data-a="close" aria-label="Annuleer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2>${t}</h2>${a ? `<button class="ib ok2" type="button" id="e_ok" data-a="${a}" aria-label="Bewaar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></button>` : '<span></span>'}</header>`;
+const totOk = () => { const a = $('#e_m').value, b = $('#e_z').value; if (!b || a === ed.v0 && b === ed.t0 || a && span(a, b)) return true; $('#e_h').textContent = a ? 'De eindtijd moet na de begintijd liggen, met hooguit twaalf uur ertussen.' : 'Kies ook een begintijd.'; $('#e_h').classList.add('cerr'); $(a ? '#e_z' : '#e_m').focus(); return false; };
 function openItem(id, d, p) {
   const x = id ? S.items[id] : { t: '', d, tm: null, rep: null, p }; if (!x) return;
   ed = { id, d, rep: [...(x.rep || [])] };
-  $('#dlg').innerHTML = `<form method="dialog"><h2>${id ? 'Aanpassen' : 'Toevoegen'}</h2><label>Wat<input type="text" id="e_t" value="${esc(x.t)}" autocomplete="off"></label>${x.n || x.by ? `<p class="note2">${esc(x.n)}${x.by ? ` ${hard({ by: x.by })}` : ''}</p>` : ''}${safe(x.u) ? `<a class="btn t" href="${esc(safe(x.u))}" target="_blank" rel="noopener">Openen</a>` : ''}<label>Datum<input type="date" id="e_d" value="${esc(x.d || (x.rep ? d : '') || '')}"></label>${vanTot(x.tm, x.te)}${calW().length && !x.p ? `<label>Bewaar in<select id="e_c"><option value="">Planner, als taak</option>${calW().map(([k, c]) => `<option value="${k}" ${!id && k === 'koen' ? 'selected' : ''}>Apple Agenda: ${esc(c.n)}</option>`).join('')}</select></label>` : ''}<details class="mo" ${id && (x.rep || x.p) ? 'open' : ''}><summary><span>Meer opties<small>herinnering, herhalen${projs().length ? ', project' : ''}</small></span>${CHEV}</summary><div>${remSel(calW().length && !x.p && !id ? null : x.rm === -1 ? null : x.rm ?? 15)}${projs().length ? `<label>Project<select id="e_p"><option value="">Geen</option>${projs().map(j => `<option value="${esc(j.id)}" ${x.p === j.id ? 'selected' : ''}>${esc(j.n)}</option>`).join('')}</select></label>` : ''}<span class="mut">Herhaal op vaste dagen</span>${tog(ed.rep, 'rep')}</div></details><div class="row"><button class="btn p" type="button" id="e_ok" data-a="save">Bewaar</button><button class="btn" type="button" data-a="close">Annuleer</button>${id ? `<button class="btn t" type="button" data-a="del" data-id="${esc(id)}">Verwijder</button>` : ''}${id && x.rep && d ? `<button class="btn t" type="button" data-a="skip">Sla ${nice(d)} over</button>` : ''}</div></form>`;
-  openDlg();
+  const cal = calW().length && !x.p, pr = projs();
+  $('#dlg').innerHTML = `<form method="dialog">${kop(id ? 'Wijzig' : 'Nieuw', 'save')}
+    <div class="grp"><input type="text" id="e_t" class="ti" value="${esc(x.t)}" placeholder="Titel" aria-label="Titel" autocomplete="off"></div>
+    ${wanneer('e_d', x.d || (x.rep ? d : '') || '', x.tm, x.te)}
+    <div class="grp"><details class="rp"><summary class="fr"><span>Herhaal</span><span class="val"><span id="e_rv"></span>${CHEV}</span></summary>${tog(ed.rep, 'rep')}</details></div>
+    ${cal || pr.length ? `<div class="grp">${cal ? selRow('Agenda', 'e_c', `<option value="">Planner, als taak</option>${calW().map(([k, c]) => `<option value="${k}" ${!id && k === 'koen' ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}`) : ''}${pr.length ? selRow('Project', 'e_p', `<option value="">Geen</option>${pr.map(j => `<option value="${esc(j.id)}" ${x.p === j.id ? 'selected' : ''}>${esc(j.n)}</option>`).join('')}`) : ''}</div>` : ''}
+    <div class="grp">${remSel(cal && !id ? null : x.rm === -1 ? null : x.rm ?? 15)}</div>
+    ${x.n || x.by || safe(x.u) ? `<div class="grp">${x.n || x.by ? `<div class="nt"><span>Notities</span><p class="mut">${esc(x.n)}${x.by ? ` ${hard({ by: x.by })}` : ''}</p></div>` : ''}${safe(x.u) ? `<a class="fr" href="${esc(safe(x.u))}" target="_blank" rel="noopener"><span>Link openen</span></a>` : ''}</div>` : ''}
+    ${id ? `<div class="grp">${x.rep && d ? `<button class="fr" type="button" data-a="skip">Sla ${nice(d)} over</button>` : ''}<button class="fr" type="button" data-a="del" data-id="${esc(id)}">Verwijder taak</button></div>` : ''}</form>`;
+  openDlg(1); syncDlg();
 }
 function openSettings() {
   const p = P(); ed = { work: [...p.work], td: [...p.trainDays] };
@@ -466,7 +485,14 @@ function evList() {
 }
 const evsOn = d => evList().filter(e => e.rep?.length ? d >= e.d && e.rep.includes(dow(d)) : e.d <= d && e.dl >= d).map(e => e.rep?.length ? { ...e, d, dl: d } : e).map(e => ({ ...e, tm: e.d < d ? null : e.tm, cont: e.d < d })).sort((a, b) => (a.tm || '00').localeCompare(b.tm || '00'));
 const evSub = (e, r) => [e.tm ? (r ? e.e && e.dl === e.d && 'tot ' + esc(e.e) : `${esc(e.tm)}${e.e && e.dl === e.d ? '–' + esc(e.e) : ''}`) : 'hele dag', esc(cname(e.c)), e.loc && esc(e.loc), e.r || e.rep?.length ? 'herhaalt' : '', e.wait && '<em>wacht op synchronisatie</em>'].filter(Boolean).join(', ');
-const evRow = (e, r, cls = '') => `<li class="it ev${cls}"><span class="evm" aria-hidden="true"><i class="${col(e.c)}"></i></span><button class="tx" data-a="ev" data-i="${esc(e.i)}">${esc(e.t)}<small>${evSub(e, r)}</small></button>${r && e.tm ? `<span class="rt">${esc(e.tm)}</span>` : ''}</li>`;
+/* korte taken en sport in de agenda zijn afvinkbaar. Het vinkje staat alleen in de planner (days/{dag}.ev); Apple Agenda verandert niet. Per naam aan of uit te zetten (meta/tk) */
+const SPT = /\b(sport\w*|gym|\w*train(en|ing)\w*|fitness|hardlopen|yoga|zwemmen)\b/i, NTK = /jarig|verjaardag|trouwdag|bruiloft|afspraak/i;
+const TKW = /\b(planten|water geven|bellen|mailen|appen|sturen|versturen|betalen|overmaken|doorgeven|aanvragen|regelen|opruimen|schoonmaken|stofzuigen|dweilen|wassen|strijken|poetsen|boodschappen|ophalen|wegbrengen|terugbrengen|inleveren|bestellen|invullen|opzeggen|verlengen|controleren|checken|kopen|vervangen|afval|vuilnis|kliko|container|kattenbak|voeren|verschonen|\w*angifte|\w+controle|\w*evaluatie)\b/i;
+const tkKey = e => e.t.trim().toLowerCase(), oneDay = e => !e.cont && e.d === e.dl;
+const isTk = e => { if (!oneDay(e)) return false; const z = (S.meta.tk || {})[tkKey(e)]; if (z != null) return z; const sp = SPT.test(e.t); return !e.x && !NTK.test(e.t) && (sp || TKW.test(e.t)) && (!e.tm || (e.len || 60) <= (sp ? 180 : 120)); };
+const evKey = e => evsOn(e.d).filter(x => tkKey(x) === tkKey(e)).length > 1 ? tkKey(e) + '|' + (e.tm || '') : tkKey(e);
+const evDone = e => isTk(e) && (SPT.test(e.t) ? trained().has(e.d) : !!(day(e.d).ev || {})[evKey(e)]);
+const evRow = (e, r, cls = '') => `<li class="it ev${cls}${evDone(e) ? ' done' : ''}">${isTk(e) ? check('v' + e.i + e.d, evDone(e), `data-a="evck" data-i="${esc(e.i)}" data-d="${e.d}"`, e.t) : `<span class="evm" aria-hidden="true"><i class="${col(e.c)}"></i></span>`}<button class="tx" data-a="ev" data-i="${esc(e.i)}">${esc(e.t)}<small>${evSub(e, r)}</small></button>${r && e.tm ? `<span class="rt">${esc(e.tm)}</span>` : ''}</li>`;
 const dayRows = d => [...evsOn(d).map(e => [e.tm || '00', evRow(e, 1)]), ...itemsOn(d).map(i => [i.tm || '99', itemRow(i, d, false, 1)])].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join('');
 
 /* bezet, vrij en conflicten */
@@ -549,12 +575,15 @@ function change(e, o) {
 }
 const REM = [['', 'Geen'], [0, 'Op het moment zelf'], [10, '10 minuten ervoor'], [15, '15 minuten ervoor'], [30, '30 minuten ervoor'], [60, '1 uur ervoor'], [1440, '1 dag ervoor']];
 const remTxt = m => m === 0 ? 'op het moment zelf' : m % 1440 === 0 ? `${m / 1440} ${m === 1440 ? 'dag' : 'dagen'} ervoor` : m % 60 === 0 ? `${m / 60} uur ervoor` : `${m} minuten ervoor`;
-const remSel = v => `<label>Herinnering<select id="e_al">${REM.some(r => r[0] === v) || v == null ? '' : `<option value="${v}" selected>${remTxt(v)}</option>`}${REM.map(([a, n]) => `<option value="${a}" ${(v ?? '') === a ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+const remSel = v => selRow('Melding', 'e_al', `${REM.some(r => r[0] === v) || v == null ? '' : `<option value="${v}" selected>${remTxt(v)}</option>`}${REM.map(([a, n]) => `<option value="${a}" ${(v ?? '') === a ? 'selected' : ''}>${n}</option>`).join('')}`);
+const tkRow = e => oneDay(e) ? `<div class="grp"><label class="fr"><span>Afvinkbaar</span><input type="checkbox" role="switch" class="swi" id="e_tk" ${isTk(e) ? 'checked' : ''}></label></div><p class="thint">Geldt voor elke afspraak met deze naam. Het vinkje staat alleen in je planner.</p>` : '';
 function openEv(i) {
   const e = evList().find(x => x.i === i); if (!e) return; ed = { ev: e };
   const w = C().cals?.[e.c]?.w && !e.x;
-  $('#dlg').innerHTML = `<form method="dialog"><h2>${w ? 'Afspraak aanpassen' : esc(e.t)}</h2>${w ? `<label>Wat<input type="text" id="v_t" value="${esc(e.t)}" autocomplete="off"></label><label>Datum<input type="date" id="v_d" value="${esc(e.d)}"></label>${vanTot(e.tm, e.tm && clock(mins(e.tm) + (e.len || 60)), 1)}${remSel(e.al?.[0])}` : ''}<p class="mut">${w ? '' : nice(e.d) + ', '}${evSub(e)}${e.al?.length && !w ? `<br>Herinnering: ${e.al.map(remTxt).join(', ')}` : ''}</p>${e.r && w ? '<p class="mut">Je past alleen deze ene keer aan, niet de hele reeks.</p>' : ''}${w ? '' : `<p class="mut">${e.x ? 'Deze afspraak is van of met anderen en wordt hier nooit gewijzigd.' : 'Alleen lezen. Aanpassen doe je in Apple Agenda.'}</p>`}<div class="row">${w ? '<button class="btn p" type="button" data-a="evsave">Bewaar</button>' : ''}<button class="btn" type="button" data-a="close">${w ? 'Annuleer' : 'Sluit'}</button>${w ? '<button class="btn t" type="button" data-a="evdel">Verwijder</button>' : ''}</div></form>`;
-  openDlg();
+  $('#dlg').innerHTML = `<form method="dialog">${kop(w ? 'Wijzig' : 'Details', w && 'evsave')}
+    ${w ? `<div class="grp"><input type="text" id="v_t" class="ti" value="${esc(e.t)}" placeholder="Titel" aria-label="Titel" autocomplete="off"></div>${wanneer('v_d', e.d, e.tm, e.tm && clock(mins(e.tm) + (e.len || 60)))}<div class="grp"><div class="nt"><span>Agenda</span><p class="mut">${evSub(e)}</p></div></div><div class="grp">${remSel(e.al?.[0])}</div>${tkRow(e)}${e.r ? '<p class="thint">Je past alleen deze ene keer aan, niet de hele reeks.</p>' : ''}<div class="grp"><button class="fr" type="button" data-a="evdel">Verwijder afspraak</button></div>`
+    : `<div class="grp"><div class="nt"><b>${esc(e.t)}</b><p class="mut">${nice(e.d)}, ${evSub(e)}</p></div>${e.al?.length ? `<div class="fr"><span>Melding</span><span class="mut">${e.al.map(remTxt).join(', ')}</span></div>` : ''}</div>${tkRow(e)}<p class="thint">${e.x ? 'Deze afspraak is van of met anderen en wordt hier nooit gewijzigd.' : 'Alleen lezen. Aanpassen doe je in Apple Agenda.'}</p>`}</form>`;
+  openDlg(1); syncDlg();
 }
 
 /* maand */
@@ -585,6 +614,15 @@ const A = {
   evsave: () => { const t = $('#v_t').value.trim(), d = $('#v_d').value; if (!t || !d) { $(t ? '#v_d' : '#v_t').focus(); return false; } if (!totOk()) return false; const al = $('#e_al').value, a = $('#e_m').value, z = $('#e_z').value, same = a === ed.v0 && z === ed.t0; $('#dlg').close(); change(ed.ev, { t, d, tm: a || null, len: same ? ed.ev.len || 60 : a && z && span(a, z) || 60, ...(String(ed.ev.al?.[0] ?? '') !== al ? { al: al === '' ? null : +al } : {}) }); },
   fix: b => { if (b.k === 'it') { const o = S.items[b.id]; mod(b.id, x => { if (x.te) x.te = clock(mins(b.tm) + tlen(x)); x.d = b.d; x.tm = b.tm; }); toast('Verzet.', () => put('items', b.id, o)); } else { const e = evList().find(x => x.i === b.id); if (e) change(e, { t: e.t, d: b.d, tm: b.tm, len: e.len || 60 }); } },
   invest: b => { const v = { ...(S.meta.invest || {}) }; v[b.m] = v[b.m] ? 0 : (P().amount || 1); v.at = { ...v.at, [b.m]: after(v.at?.[b.m]) }; put('meta', 'invest', v); },
+  evck: b => {
+    const e = evsOn(b.d).find(x => x.i === b.i); if (!e) return;
+    if (SPT.test(e.t)) {
+      if (b.d > today()) return toast('Een training vink je af op de dag zelf.');
+      if (evDone(e) && !day(b.d).trained) return toast('Deze training komt uit Hevy en blijft staan.');
+      fresh.add(b.i); return setDay(b.d, x => { x.trained = !x.trained; x.hs = { ...x.hs, train: after(x.hs?.train) }; });
+    }
+    fresh.add(b.i); const k = evKey(e), on = !evDone(e); setDay(b.d, x => { x.ev = Object.fromEntries([...Object.entries(x.ev || {}).filter(y => y[0] !== k), ...(on ? [[k, 1]] : [])]); });
+  },
   item: b => { const x = S.items[b.id]; if (!x) return; fresh.add(b.id); if (x.rep) setDay(b.d, y => { y.r = { ...y.r, [b.id]: !(y.r || {})[b.id] }; }); else mod(b.id, y => { y.done = !y.done; y.dd = y.done ? today() : null; }); },
   dump: () => {
     const ls = ($('#dump').value || '').split('\n').map(s => s.trim()).filter(Boolean); if (!ls.length) return $('#dump').focus();
@@ -653,7 +691,7 @@ const A = {
     if (JSON.stringify(hs) !== JSON.stringify(p.habits) && S.meta.calset?.trig && window.claude?.use) { toast('Aangepast. Je widget volgt na de synchronisatie.'); calNow(); } else toast('Aangepast.');
   }
 };
-const pick = (arr, b, e) => { const n = +b.n, i = arr.indexOf(n); i < 0 ? arr.push(n) : arr.splice(i, 1); e.setAttribute('aria-pressed', i < 0); return false; };
+const pick = (arr, b, e) => { const n = +b.n, i = arr.indexOf(n); i < 0 ? arr.push(n) : arr.splice(i, 1); e.setAttribute('aria-pressed', i < 0); syncDlg(); return false; };
 document.addEventListener('click', ev => { const e = ev.target.closest('[data-a]'); if (!e || !ready) return; Motion.touch(); const k = e.dataset.a, id = e.id, was = k === 'dump' ? $('#dump').value.trim() : k === 'line' ? $('#line').value.trim() : ''; if (A[k](e.dataset, e) !== false) { draw(true); confirmed(k, id, e.dataset, was); } });
 /* pulse to confirm: alleen als er echt iets is gelukt */
 function confirmed(k, id, b, was) {
@@ -667,16 +705,25 @@ function confirmed(k, id, b, was) {
 document.addEventListener('change', ev => {
   if (!ed || !['e_m', 'e_z'].includes(ev.target.id)) return; const h = $('#e_h'), a = $('#e_m').value, z = $('#e_z');
   if (ev.target.id === 'e_m') { const n = a && z.value && ed.vl && span(ed.vl, z.value); if (n) z.value = clock(mins(a) + n); if (a) ed.vl = a; }
-  if (h.classList.contains('cerr')) { h.classList.remove('cerr'); h.textContent = ed.h; }
+  if (h.classList.contains('cerr')) { h.classList.remove('cerr'); h.textContent = ''; }
 });
 document.addEventListener('change', ev => { if (ev.target.id === 'e_al' && ed) ed.al = 1; if (ev.target.id === 'e_c' && ed && !ed.al) $('#e_al').value = ev.target.value ? '' : '15'; });
+document.addEventListener('change', ev => { if (ev.target.id === 'e_tk' && ed?.ev) { put('meta', 'tk', { ...(S.meta.tk || {}), [tkKey(ed.ev)]: ev.target.checked }); draw(true); } });
+/* Hele dag wist de tijden; weer uit zet ze terug of kiest het volgende hele uur */
+document.addEventListener('change', ev => {
+  if (!ed || ev.target.id !== 'e_a') return; const a = $('#e_m'), z = $('#e_z'), h = $('#e_h'); h.classList.remove('cerr'); h.textContent = '';
+  if (ev.target.checked) { ed.tw = [a.value, z.value]; a.value = z.value = ''; }
+  else { const n = clock((new Date().getHours() + 1) % 24 * 60); [a.value, z.value] = ed.tw?.[0] ? ed.tw : [n, ed.ev || $('#e_c')?.value ? clock(mins(n) + 60) : '']; ed.vl = a.value; }
+});
+for (const k of ['change', 'input']) document.addEventListener(k, ev => { if ($('#dlg').contains(ev.target)) syncDlg(); });
+$('#dlg').addEventListener('click', ev => { if (ev.target.matches('.pl>input') && matchMedia('(hover:hover)').matches) try { ev.target.showPicker(); } catch {} });
 document.addEventListener('input', ev => {
   const e = ev.target;
   if (e.dataset.w) { const w = {}; WH.forEach((k, i) => { w[k] = +$('#w' + i).value; $('#o' + i).textContent = w[k]; $('#w' + i).style.setProperty('--v', (w[k] - 1) / 9 * 100); }); $('#rd').innerHTML = radar(Object.values(w)); $('#wl').textContent = 'Laagste: ' + WH[Object.values(w).indexOf(Math.min(...Object.values(w)))]; }
   else if ($('#app').contains(e) && e.id) F[e.id] = e.value;
 });
 document.addEventListener('change', ev => { if (ev.target.dataset.w) { const w = {}; WH.forEach((k, i) => { w[k] = +$('#w' + i).value; }); put('meta', 'wheel', w); } });
-document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'e_t') { ev.preventDefault(); $('#e_ok').click(); } });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ['e_t', 'v_t'].includes(ev.target.id)) { ev.preventDefault(); $('#e_ok').click(); } });
 document.addEventListener('focusout', () => setTimeout(() => { if (dirty && !typing()) draw(); }, 300));
 /* ---------- slepen ----------
    Muis: pakken en schuiven. Vinger: even vasthouden. Naar een andere dag, naar vandaag, of een plek in de lijst zonder datum. */
