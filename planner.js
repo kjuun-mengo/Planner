@@ -161,7 +161,7 @@ const val = id => esc(F[id] || '');
 const check = (id, yes, a, label) => `<button class="ck" id="${esc(id)}" role="checkbox" aria-checked="${!!yes}" aria-label="${esc(label)}" ${a}><i><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M6.5 12.5l4 4 7.500-9"/></svg></i></button>`;
 const PM = `<svg class="pm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/><path class="v" d="M3 8h10"/></svg>`;
 const hard = x => x.by && !x.done ? `<em class="${diff(today(), x.by) <= 3 ? 'hot' : ''}">uiterlijk ${nice(x.by)}</em>` : '';
-const sub = (x, d, own, r) => [!d && x.d && esc(nice(x.d)), r ? x.tm && x.te && 'tot ' + esc(x.te) : esc(tms(x)), x.rep && 'herhaalt', x.sp?.length && !x.rep && !x.done && `${x.sp.filter(s => s.ok).length} van ${x.sp.length} stappen`, x.m && !x.te && esc(x.m) + ' min', hard(x), !own && x.p && S.projects[x.p] && esc(S.projects[x.p].n)].filter(Boolean).join(', ');
+const sub = (x, d, own, r) => [!d && x.d && esc(nice(x.d)), r ? x.tm && x.te && 'tot ' + esc(x.te) : esc(tms(x)), x.rep && 'herhaalt', x.sp?.length && !x.rep && !x.done && `${x.sp.filter(s => s.ok).length} van ${x.sp.length} stappen`, x.m && !x.te && esc(x.m) + ' min', hard(x), !own && x.p && S.projects[x.p] && pnaam(x.p)].filter(Boolean).join(', ');
 const itemRow = (x, d, own, r, cls = '') => `<li class="it ${isDone(x, d) ? 'done' : ''}${cls}" ${x.rep ? '' : 'data-drag'} data-id="${esc(x.id)}">${check('c' + x.id + d, isDone(x, d), `data-a="item" data-id="${esc(x.id)}" data-d="${d || ''}"`, x.t)}<button class="tx" data-a="edit" data-id="${esc(x.id)}" data-d="${d || ''}">${esc(x.t)}${sub(x, d, own, r) ? `<small>${sub(x, d, own, r)}</small>` : ''}</button>${r && x.tm ? `<span class="rt">${esc(x.tm)}</span>` : ''}</li>`;
 const ord = x => x.o ?? x.c ?? 0; // eigen volgorde na slepen, anders volgorde van invoer
 const LBL = { mood: ['Zwaar','Matig','Gaat','Goed','Top'], energy: ['Leeg','Laag','Gaat','Goed','Vol'] };
@@ -351,7 +351,22 @@ const planned = () => [0,1,2,3,4,5,6].map(i => add(wkM, i)).filter(d => d >= tod
 
 /* projecten: de volgende stap is altijd de eerste open taak die aan het project hangt */
 const PS = [['nu', 'Nu', 'hier gaat je tijd naartoe'], ['wacht', 'Wacht', 'op antwoord of een besluit'], ['claude', 'Loopt bij Claude', 'kost jou geen tijd'], ['later', 'Later', 'bewust geparkeerd']];
-const projs = () => Object.entries(S.projects).map(([id, x]) => ({ id, ...x })).sort((a, b) => (a.o ?? 99) - (b.o ?? 99) || String(a.n).localeCompare(String(b.n)));
+/* Twee lagen: hoofdprojecten (top: 1, dezelfde titels als in Claude, met icoon ic en kleur kl) en subprojecten (h = hoofdproject).
+   Een subproject is ook een doel: goal klaar als, b op basis van, by uiterste datum, tg meetbaar {nu, tot, e}. */
+const PIC = { koffer: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', groei: 'M4 18l5-6 4 3 7-9M15 6h5v5', vlieg: 'M3 13l18-8-6 15-3.500-6zM11.500 14 21 5', halter: 'M7 7v10M17 7v10M4 10v4M20 10v4M7 12h10', munt: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M15.500 9a4 4 0 1 0 0 6M7 11h6M7 13.500h5', huis: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6', raket: 'M12 3c4 3 5 7 4 12H8c-1-5 0-9 4-12M8 11l-3 4v3l3-2M16 11l3 4v3l-3-2M12 8v2M12 18v3', spruit: 'M12 21v-9M12 12C12 8 9 6 4 6c0 5 3 7 8 6M12 10c0-4 3-6 8-6 0 5-3 7-8 6', hart: 'M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11', boek: 'M5 4h13v16H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h11', ster: 'M12 4l2.500 5.200 5.500.8-4 4 1 5.700-5-2.700-5 2.700 1-5.700-4-4 5.500-.8z', lamp: 'M9 17h6M10 20h4M8 13a5.500 5.500 0 1 1 8 0c-1 1-1 2-1 4H9c0-2 0-3-1-4', mens: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M5 20c1-4 4-5 7-5s6 1 7 5', map: 'M4 6h6l2 2h8v11H4z', kruis: 'M12 5v14M5 12h14', praat: 'M4 5h16v11H11l-4 4v-4H4z', zon: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 3v2M12 19v2M3 12h2M19 12h2', camera: 'M4 7h4l2-2h4l2 2h4v12H4zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6' };
+const PKL = ['#4b6bff', '#2aa7ff', '#17b8a6', '#2fbf6b', '#c9a227', '#f08a35', '#ef5b5b', '#ec5fa3', '#a46bf5', '#8b93ad'];
+const hex = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : PKL[0];
+const pic = (x, k = '') => `<i class="pic ${k}" style="--pc:${hex(x?.kl)}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${PIC[x?.ic] || PIC.map}"/></svg></i>`;
+const topV = id => { const x = S.projects[id]; return x?.top ? x : S.projects[x?.h]; };
+const pnaam = id => `<span class="pnm">${topV(id) ? pic(topV(id), 'mini') : ''}${esc(S.projects[id].n)}</span>`;
+const tops = () => Object.entries(S.projects).filter(e => e[1].top).map(([id, x]) => ({ id, ...x })).sort((a, b) => (a.o ?? 99) - (b.o ?? 99) || String(a.n).localeCompare(String(b.n)));
+const subsV = id => projs().filter(x => (S.projects[x.h]?.top ? x.h : '') === id);
+const PSN = { nu: 'Nu', wacht: 'Wacht', claude: 'Bij Claude', later: 'Later' };
+const prSel = (id, cur, leeg) => `<option value="">${leeg}</option>${[...tops(), { id: '', n: 'Overig' }].map(t => { const l = subsV(t.id); return l.length ? `<optgroup label="${esc(t.n)}">${l.map(j => `<option value="${esc(j.id)}" ${cur === j.id ? 'selected' : ''}>${esc(j.n)}</option>`).join('')}</optgroup>` : ''; }).join('')}`;
+const telD = x => x.tg && +x.tg.tot ? `${komma(+x.tg.nu || 0)}/${komma(+x.tg.tot)}${x.tg.e ? ' ' + esc(x.tg.e) : ''}` : '';
+let pf = null;
+const toonP = id => { pf = null; const h = S.projects[id]?.top ? id : S.projects[id]?.h || ''; openB['t_' + h] = true; openP = S.projects[id]?.top ? null : id; };
+const projs = () => Object.entries(S.projects).filter(e => !e[1].top).map(([id, x]) => ({ id, ...x })).sort((a, b) => (a.o ?? 99) - (b.o ?? 99) || String(a.n).localeCompare(String(b.n)));
 const steps = id => all().filter(x => x.p === id && !x.rep);
 const byDate = (a, b) => (a.d || '9999').localeCompare(b.d || '9999') || cmp(a, b);
 const safe = u => /^https:\/\/\S+$/.test(u || '') ? u : '';
@@ -359,21 +374,43 @@ let openP = null;
 function projCard(x) {
   const st = steps(x.id), op = st.filter(i => !i.done).sort(byDate), full = openP === x.id, nu = x.s === 'nu', dn = st.length - op.length, k = esc(x.id), nx = op[0];
   const line = x.s === 'claude' && x.cl ? 'Claude ' + x.cl : nx ? `${nx.d ? nice(nx.d) + ': ' : ''}${nx.t}` : x.st || x.goal || '';
-  return `<section class="card proj ${full ? 'open' : ''}" id="p_${k}"><button class="ph" id="pm_${k}" data-a="pmore" data-id="${k}" aria-expanded="${full}"><span><b>${esc(x.n)}</b>${!full && !nu && line ? `<small>${esc(line)}</small>` : ''}</span>${st.length ? `<em>${dn}/${st.length}</em>` : ''}${CHEV}</button>
-  ${st.length && (nu || full) ? `<div class="bar thin"><i style="width:${dn / st.length * 100}%"></i></div>` : ''}${full ? `${x.goal ? `<p><span class="mut">Klaar als</span><br>${esc(x.goal)}</p>` : ''}${x.st ? `<p><span class="mut">Stand van zaken</span><br>${esc(x.st)}</p>` : ''}${x.cl ? `<p class="cl"><b>Claude</b> ${esc(x.cl)}</p>` : ''}` : ''}
+  return `<section class="card proj ${full ? 'open' : ''}" id="p_${k}"><button class="ph" id="pm_${k}" data-a="pmore" data-id="${k}" aria-expanded="${full}"><span><b>${esc(x.n)}</b>${!full && !nu && line ? `<small>${esc(line)}</small>` : ''}</span><span class="pst ${esc(x.s || 'later')}">${PSN[x.s] || 'Later'}</span>${st.length ? `<em>${dn}/${st.length}</em>` : ''}${CHEV}</button>
+  ${st.length && (nu || full) ? `<div class="bar thin"><i style="width:${dn / st.length * 100}%"></i></div>` : ''}${full ? `${x.goal ? `<p><span class="mut">Doel</span><br>${esc(x.goal)}${x.by ? ` <span class="mut">Uiterlijk ${nice(x.by)}.</span>` : ''}${telD(x) ? `<br><b>${telD(x)}</b>` : ''}</p>` : ''}${x.st ? `<p><span class="mut">Stand van zaken</span><br>${esc(x.st)}</p>` : ''}${x.cl ? `<p class="cl"><b>Claude</b> ${esc(x.cl)}</p>` : ''}` : ''}
   ${(full ? op : nu ? op.slice(0, 1) : []).length ? `<ul>${(full ? op : op.slice(0, 1)).map(i => itemRow(i, '', true)).join('')}</ul>` : nu && !op.length ? '<p class="warn">Geen volgende stap. Voeg er een toe of zet het project op Later.</p>' : ''}
   ${full ? `<div class="row"><button class="btn" data-a="new" data-d="" data-p="${k}">Stap toevoegen</button><button class="btn t" data-a="pedit" data-id="${k}">Aanpassen</button>${safe(x.u) ? `<a class="btn t" href="${esc(safe(x.u))}" target="_blank" rel="noopener">Document</a>` : ''}</div>` : ''}</section>`;
 }
-function vProj() {
-  const t = today(), ps = projs(), wk = all().filter(x => x.p && !x.rep && !x.done && x.d && x.d <= add(t, 6)), min = wk.reduce((a, x) => a + (+x.m || 0), 0), nu = ps.filter(x => x.s === 'nu').length;
-  const gr = PS.map(([k, n, h]) => [k, n, h, ps.filter(x => (x.s || 'later') === k)]).filter(g => g[3].length);
-  return `<div class="hero sub nav"><h1>Projecten</h1><button class="btn" data-a="pedit" data-id="">Nieuw</button></div>
-  <div class="strips one">${gr.length ? `<div class="tls pt" style="--n:${gr.length}">${gr.map(([k, n, , l]) => `<button class="tl" data-a="gogrp" data-k="${k}"><b class="num">${l.length}</b><small>${k === 'claude' ? 'Bij Claude' : n}</small></button>`).join('')}</div>` : ''}<p>Komende 7 dagen: <b>${wk.length} ${wk.length === 1 ? 'stap' : 'stappen'}</b>${min ? `, samen ongeveer <b>${min < 90 ? min + ' minuten' : (min / 60).toFixed(1).replace('.', ',') + ' uur'}</b>` : ''}.</p>${nu > 4 ? `<p class="warn">${nu} projecten tegelijk op Nu is te veel. Zet er ${nu - 4} op Later.</p>${foldB('plat', 'Kies wat kan wachten')}${openB.plat ? `<ul class="rbl">${ps.filter(x => x.s === 'nu').map(x => `<li><span>${esc(x.n)}<small class="mut">${cnt(steps(x.id).filter(i => !i.done).length, 'stap', 'stappen')} open</small></span><button class="btn" id="pl_${esc(x.id)}" data-a="plater" data-id="${esc(x.id)}">Zet op Later</button></li>`).join('')}</ul>` : ''}` : ''}</div>
-  ${gr.length ? gr.map(([k, n, h, l]) => `<div class="gh" id="g_${k}"><h2>${n}</h2><span class="mut">${h}</span></div><div class="pg ${k === 'nu' ? '' : 'sm'}">${l.map(projCard).join('')}</div>`).join('') : '<section class="card"><p class="mut">Nog geen projecten.</p></section>'}`;
+const steps0 = id => subsV(id).flatMap(x => steps(x.id)).concat(id ? steps(id) : []);
+function topCard(x, l) {
+  const st = steps0(x.id), op = st.filter(i => !i.done).sort(byDate), k = esc(x.id), full = !!(pf || openB['t_' + x.id]), nx = op[0], ov = !x.id;
+  const line = nx ? `${nx.d ? nice(nx.d) + ': ' : ''}${nx.t}` : l.length ? l.map(y => y.n).join(', ') : 'Nog geen doel';
+  return `<section class="card topc ${full ? 'open' : ''}" id="t_${k}" style="--pc:${hex(x.kl)}"><button class="ph" id="tm_${k}" data-a="topen" data-id="${k}" aria-expanded="${full}">${pic(x)}<span><b>${esc(x.n)}</b>${full ? '' : `<small>${esc(line)}</small>`}</span>${op.length ? `<em aria-label="${op.length} open">${op.length}</em>` : ''}${CHEV}</button>
+  ${full ? `<div class="pg">${l.map(projCard).join('') || '<p class="mut">Nog geen subproject of doel.</p>'}</div>${ov ? '' : `<div class="row"><button class="btn" data-a="dnew" data-id="${k}">Doel toevoegen</button><button class="btn t" data-a="pedit" data-id="${k}">Titel, icoon, kleur</button></div>`}` : ''}</section>`;
 }
-function openProj(id) {
-  const x = id ? S.projects[id] : { s: 'nu' }; if (!x) return; ed = { pid: id, s: x.s || 'later' };
-  $('#dlg').innerHTML = `<form method="dialog"><h2>${id ? 'Project aanpassen' : 'Nieuw project'}</h2><label>Naam<input type="text" id="j_n" value="${esc(x.n)}" autocomplete="off"></label><label>Klaar als<textarea id="j_g" rows="2">${esc(x.goal)}</textarea></label><label>Stand van zaken<textarea id="j_s" rows="2">${esc(x.st)}</textarea></label><div class="tog p4">${PS.map(([k, n]) => `<button type="button" data-a="pstat" data-n="${k}" aria-pressed="${ed.s === k}">${n}</button>`).join('')}</div><div class="row"><button class="btn p" type="button" data-a="psave">Bewaar</button><button class="btn" type="button" data-a="close">Annuleer</button>${id ? '<button class="btn t" type="button" data-a="pdel">Verwijder</button>' : ''}</div></form>`;
+function vProj() {
+  const t = today(), ps = projs(), wk = all().filter(x => x.p && !x.rep && !x.done && x.d && x.d <= add(t, 6)), min = wk.reduce((a, x) => a + (+x.m || 0), 0), ok = x => !pf || (x.s || 'later') === pf, nuT = [...new Set(ps.filter(x => x.s === 'nu').map(x => x.h || x.id))].length;
+  const gr = PS.map(([k, , h]) => [k, h, ps.filter(x => (x.s || 'later') === k).length]).filter(g => g[2]), L = [...tops(), { id: '', n: 'Overig', o: 999 }].map(x => [x, subsV(x.id).filter(ok)]).filter(([x, l]) => l.length || x.id && !pf);
+  return `<div class="hero sub nav"><h1>Projecten</h1><button class="btn" data-a="tnew">Nieuw</button></div>
+  <div class="strips one">${gr.length ? `<div class="tls pt" role="group" aria-label="Filter op status" style="--n:${gr.length}">${gr.map(([k, , n]) => `<button class="tl" id="gf_${k}" data-a="gogrp" data-k="${k}" aria-pressed="${pf === k}"><b class="num">${n}</b><small>${PSN[k]}</small></button>`).join('')}</div>` : ''}<p>${pf ? `Alleen ${PSN[pf]}: ${PS.find(x => x[0] === pf)[2]}.` : `Komende 7 dagen: <b>${wk.length} ${wk.length === 1 ? 'stap' : 'stappen'}</b>${min ? `, samen ongeveer <b>${min < 90 ? min + ' minuten' : (min / 60).toFixed(1).replace('.', ',') + ' uur'}</b>` : ''}.`}</p>${nuT > 4 ? `<p class="warn">In ${nuT} projecten tegelijk bezig is te veel.</p>${foldB('plat', 'Kies wat kan wachten')}${openB.plat ? `<ul class="rbl">${ps.filter(x => x.s === 'nu').map(x => `<li><span>${esc(x.n)}<small class="mut">${cnt(steps(x.id).filter(i => !i.done).length, 'stap', 'stappen')} open</small></span><button class="btn" id="pl_${esc(x.id)}" data-a="plater" data-id="${esc(x.id)}">Zet op Later</button></li>`).join('')}</ul>` : ''}` : ''}</div>
+  <div class="pg tpg">${L.map(([x, l]) => topCard(x, l)).join('') || '<section class="card"><p class="mut">Nog geen projecten.</p></section>'}</div>`;
+}
+/* Doelen per project op de pagina Doelen: tik op een doel om het in te vullen of te wijzigen */
+function doelen() {
+  const rij = x => { const st = steps(x.id), dn = st.filter(i => i.done).length, tel = telD(x), f = tel ? Math.min(1, (+x.tg.nu || 0) / x.tg.tot) : st.length ? dn / st.length : 0;
+    return `<li><button class="dlr" id="dd_${esc(x.id)}" data-a="pedit" data-id="${esc(x.id)}"><span><b>${esc(x.n)}</b><small>${x.goal ? esc(x.goal) : 'Vul in wanneer dit klaar is'}</small>${x.by ? `<small>Uiterlijk ${nice(x.by)} ${x.by.slice(0, 4)}</small>` : ''}</span><em>${tel || (st.length ? `${dn}/${st.length}` : PSN[x.s] || 'Later')}</em></button>${tel ? stapT(x) : ''}${tel || st.length ? `<div class="bar thin"><i style="width:${f * 100}%"></i></div>` : ''}</li>`; };
+  const stapT = x => `<span class="step open rbs"><button id="tg_${esc(x.id)}m" data-a="tgp" data-id="${esc(x.id)}" data-v="-1" aria-label="Eén minder" ${+x.tg.nu > 0 ? '' : 'disabled'}>−</button><button id="tg_${esc(x.id)}p" data-a="tgp" data-id="${esc(x.id)}" data-v="1" aria-label="Eén meer">+</button></span>`;
+  const L = [...tops(), { id: '', n: 'Overig' }].map(x => [x, subsV(x.id)]).filter(([x, l]) => l.length || x.id), bs = S.meta.basis || {}, met = projs().filter(x => x.b);
+  return `<div class="gh" id="dpp"><h2>Doelen per project</h2><span class="mut">tik op een doel om het in te vullen</span></div><div class="pg">${L.map(([x, l]) => `<section class="card topc dlc"><header>${pic(x)}<h2>${esc(x.n)}</h2>${x.id ? `<button class="ib" id="dn_${esc(x.id)}" data-a="dnew" data-id="${esc(x.id)}" aria-label="Doel toevoegen bij ${esc(x.n)}">${IC.add}</button>` : ''}</header>${l.length ? `<ul>${l.map(rij).join('')}</ul>` : '<p class="mut">Nog geen doel.</p>'}</section>`).join('')}</div>
+  ${Object.keys(bs).length || met.length ? `${foldB('basis', 'Waar komen deze doelen vandaan?')}${openB.basis ? `<section class="card" id="bss"><ul class="bsl">${[...Object.values(bs).map(v => [v[0], v[1]]), ...met.map(x => [x.n, x.b])].map(([a, b]) => `<li><b>${esc(a)}</b><small>${esc(b)}</small></li>`).join('')}</ul></section>` : ''}` : ''}`;
+}
+const kies = e => { for (const k of e.parentNode.children) k.setAttribute('aria-pressed', k === e); };
+function openProj(id, h, top) {
+  const x = id ? S.projects[id] : { s: 'nu', h }; if (!x) return; ed = { pid: id, s: x.s || 'later', top: top || x.top, ic: x.ic || 'map', kl: hex(x.kl) }; const tl = tops();
+  const knop = `<p class="mut cerr" id="j_f" role="status"></p><div class="row"><button class="btn p" type="button" id="j_ok" data-a="psave">Bewaar</button><button class="btn" type="button" data-a="close">Annuleer</button>${id ? '<button class="btn t" type="button" data-a="pdel">Verwijder</button>' : ''}</div></form>`;
+  $('#dlg').innerHTML = ed.top ? `<form method="dialog"><h2>${id ? 'Project aanpassen' : 'Nieuw project'}</h2><label>Titel<input type="text" id="j_n" value="${esc(x.n)}" autocomplete="off"></label><span class="mut">Icoon</span><div class="tog pig" role="group" aria-label="Icoon">${Object.entries(PIC).map(([k, d]) => `<button type="button" data-a="pic" data-n="${k}" aria-label="${k}" aria-pressed="${ed.ic === k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}</div><span class="mut">Kleur</span><div class="pkg" role="group" aria-label="Kleur">${[...new Set([...PKL, ed.kl])].map((c, i) => `<button type="button" data-a="pkl" data-n="${c}" style="--pc:${c}" aria-label="Kleur ${i + 1}" aria-pressed="${ed.kl === c}"></button>`).join('')}</div>${knop}`
+    : `<form method="dialog"><h2>${id ? 'Doel aanpassen' : 'Nieuw doel'}</h2><label>Naam<input type="text" id="j_n" value="${esc(x.n)}" placeholder="Kort, bijvoorbeeld Halve marathon" autocomplete="off"></label><label>Doel: klaar als<textarea id="j_g" rows="2" placeholder="Waaraan zie je dat het gelukt is?">${esc(x.goal)}</textarea></label>
+    <label>Hoort bij project<select id="j_h"><option value="">${id ? 'Geen project' : 'Kies een project'}</option>${tl.map(t => `<option value="${esc(t.id)}" ${x.h === t.id ? 'selected' : ''}>${esc(t.n)}</option>`).join('')}</select></label><label>Uiterste datum, mag leeg<input type="date" id="j_d" value="${esc(x.by || '')}"></label>
+    <span class="mut">Meetbaar maken, mag leeg</span><div class="mtg"><label>Nu<input type="text" inputmode="decimal" id="j_nu" value="${esc(x.tg ? komma(+x.tg.nu || 0) : '')}" placeholder="0"></label><label>Doel<input type="text" inputmode="decimal" id="j_t" value="${esc(x.tg ? komma(+x.tg.tot) : '')}" placeholder="12"></label><label>Eenheid<input type="text" id="j_e" value="${esc(x.tg?.e)}" placeholder="boeken" maxlength="12"></label></div>
+    <label>Waarom of op basis waarvan<textarea id="j_b" rows="2">${esc(x.b)}</textarea></label><label>Stand van zaken<textarea id="j_s" rows="2">${esc(x.st)}</textarea></label><span class="mut">Status</span><div class="tog p4">${PS.map(([k, n]) => `<button type="button" data-a="pstat" data-n="${k}" aria-pressed="${ed.s === k}">${n}</button>`).join('')}</div>${knop}`;
   openDlg();
 }
 
@@ -404,15 +441,16 @@ function vYear() {
   const inv = S.meta.invest || {}, ms = Array.from({ length: 12 }, (_, i) => '2027-' + p2(i + 1)), im = ms.filter(m => inv[m]), eur = im.reduce((a, m) => a + (Number(inv[m]) > 1 ? Number(inv[m]) : 0), 0), mis = ms.filter(m => m < t.slice(0, 7) && !inv[m]);
   const h0 = p.habits[0], rw = rustWk(cur), rd = rustD(), over = 7 - dow(t) + ((day(t).h || {})[h0?.id] ? 0 : 1), v = wheel(), low = WH[v.indexOf(Math.min(...v))];
   const mijl = arr(S.meta.mijl).filter(x => x.d > t);
-  return `<div class="hero sub nav"><h1>Doelen</h1><button class="btn" data-a="settings">Aanpassen</button></div>
+  return `<div class="hero sub nav"><h1>Doelen</h1><button class="btn" id="dnw" data-a="dnew">Nieuw doel</button></div>
   ${maandcheck(t)}${misKaart()}
   <div class="yr">
   <section class="card yc" id="dl_tr"><header><div><h2>Trainen</h2><span class="mut" data-n="dt">${p.train} per week</span></div>${stapB('dtr', 'dtr', 1, 1, p.train, 'Trainingen per week')}</header><div class="row sp"><p class="num big"><span data-n="ys">${sum}</span><small> / ${tot} dit jaar</small></p>${t < JW1 ? koers(0, 'Start ma 4 jan') : had >= moet ? koers(1, 'Op koers') : koers(0, `${moet - had} achter`)}</div>
   ${mijl.map(x => { const f = mon(x.d), n = doelWk(f), o = Math.max(3, p.train), wn = wks.filter(w => w >= f).length; return `<div class="rbm"><p>${esc(x.t)} op ${nice(x.d)}. Daarna nog ${wn} weken. Welk doel past dan?</p><div class="tog" style="--k:${o}">${Array.from({ length: o }, (_, i) => `<button id="ml${i}" data-a="dml" data-d="${f}" data-v="${i + 1}" aria-pressed="${n === i + 1}">${i + 1}</button>`).join('')}</div></div>`; }).join('')}</section>
   ${h0 ? `<section class="card yc" id="dl_ru"><header><div><h2>Rust</h2><span class="mut">${esc(shortN(h0.n))}, ${rd} dagen per week</span></div>${stapB('dru', 'dru', 1, 1, rd, 'Dagen rust per week')}</header><div class="row sp"><p class="num big"><span data-n="rw">${rw}</span><small> / ${rd} deze week</small></p>${rw >= rd ? koers(1, 'Gehaald') : rw + over >= rd ? koers(1, 'Op koers') : koers(0, 'Niet meer haalbaar')}</div></section>` : ''}
   <section class="card yc full"><header><div><h2>Beleggen</h2><span class="mut">€ ${Number(p.amount || 0).toLocaleString('nl-NL')} per maand</span></div>${stapB('dge', 'dge', 0, 25, +p.amount || 0, 'Bedrag per maand')}</header><div class="row sp"><p class="num big"><span data-n="yi">${im.length}</span><small> / 12 maanden</small></p>${t < '2027-01-01' ? koers(0, 'Start in januari') : mis.length ? koers(0, `${cnt(mis.length, 'maand', 'maanden')} open`) : koers(1, 'Op koers')}</div><div class="months">${ms.map((m, i) => `<button id="m${i}" data-a="invest" data-m="${m}" aria-pressed="${!!inv[m]}">${MN[i]}</button>`).join('')}</div><p class="mut"><span data-n="eur">€ ${eur.toLocaleString('nl-NL')} ingelegd</span>. Met dit bedrag eindig je op € ${(eur + (12 - im.length) * (+p.amount || 0)).toLocaleString('nl-NL')}.</p></section>
+  </div>${doelen()}<div class="yr">
   <section class="card yc full" id="wielk"><header><div><h2>Levenswiel</h2><span class="mut" id="wl">${S.meta.wheel ? 'Laagste: ' + low : 'nog niet ingevuld, alles staat op 5'}</span></div></header><div class="g2 mid"><div id="rd">${radar(v)}</div><div class="${openB.wiel ? 'wo' : ''}">${foldB('wiel', 'Cijfers aanpassen')}<div class="sls">${WH.map((k, i) => `<div class="sl"><span>${k}</span><input type="range" id="w${i}" min="1" max="10" value="${v[i]}" style="--v:${((v[i] - 1) / 9 * 100).toFixed(1)}" data-w="${i}" aria-label="${k}"><output id="o${i}">${v[i]}</output></div>`).join('')}</div></div></div></section></div>
-  <a class="fold rbn" href="#terugblik"><span>Terugkijken naar je cijfers</span>${CHEV}</a>`;
+  <button class="fold rbn" data-a="settings"><span>Gewoontes en werkdagen aanpassen</span>${CHEV}</button><a class="fold rbn" href="#terugblik"><span>Terugkijken naar je cijfers</span>${CHEV}</a>`;
 }
 
 /* ---------- terugblik: kijkt achterom ---------- */
@@ -525,7 +563,7 @@ const totOk = () => { const a = $('#e_m').value, b = $('#e_z').value; if (!b || 
 function taakB() {
   const { id, d } = ed, x = S.items[id]; if (!x) return ''; const af = isDone(x, d), sp = arr(x.sp), later = x.d && x.d > today(), h = x.hulp, u = safe(x.u);
   const blok = (k, t) => t ? `<div class="nt"><span>${k}</span><p class="mut">${esc(t)}</p></div>` : '';
-  const wie = [x.d ? nice(x.d) : d && nice(d), esc(tms(x)), x.m && esc(x.m) + ' min', x.p && S.projects[x.p] && esc(S.projects[x.p].n), hard(x)].filter(Boolean).join(', ');
+  const wie = [x.d ? nice(x.d) : d && nice(d), esc(tms(x)), x.m && esc(x.m) + ' min', x.p && S.projects[x.p] && pnaam(x.p), hard(x)].filter(Boolean).join(', ');
   return `<form method="dialog"><header class="kph kpt"><button class="ib" type="button" data-a="close" aria-label="Sluit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span></span><button class="btn t" type="button" id="tk_w" data-a="tkw">Wijzig</button></header>
     <div class="tkt"><h2>${esc(x.t)}</h2>${wie ? `<p class="mut">${wie}</p>` : ''}${af ? `<p class="ok">${TICK}Gedaan</p>` : ''}</div>
     ${x.why ? `<div class="grp">${blok('Waarom', x.why)}</div>` : ''}
@@ -544,7 +582,7 @@ function openItem(id, d, p) {
     <div class="grp"><input type="text" id="e_t" class="ti" value="${esc(x.t)}" placeholder="Titel" aria-label="Titel" autocomplete="off"></div>
     ${wanneer('e_d', x.d || (x.rep ? d : '') || '', x.tm, x.te)}
     <div class="grp"><details class="rp"><summary class="fr"><span>Herhaal</span><span class="val"><span id="e_rv"></span>${CHEV}</span></summary>${tog(ed.rep, 'rep')}</details></div>
-    ${cal || pr.length ? `<div class="grp">${cal ? selRow('Agenda', 'e_c', `<option value="">Planner, als taak</option>${calW().map(([k, c]) => `<option value="${k}" ${!id && k === 'koen' ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}`) : ''}${pr.length ? selRow('Project', 'e_p', `<option value="">Geen</option>${pr.map(j => `<option value="${esc(j.id)}" ${x.p === j.id ? 'selected' : ''}>${esc(j.n)}</option>`).join('')}`) : ''}</div>` : ''}
+    ${cal || pr.length ? `<div class="grp">${cal ? selRow('Agenda', 'e_c', `<option value="">Planner, als taak</option>${calW().map(([k, c]) => `<option value="${k}" ${!id && k === 'koen' ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}`) : ''}${pr.length ? selRow('Project', 'e_p', prSel(id, x.p, 'Geen')) : ''}</div>` : ''}
     ${x.rep ? '' : `<div class="grp"><label class="nt tkq"><span>Stappen</span><textarea id="e_sp" rows="3" placeholder="Eén stap per regel">${esc(arr(x.sp).map(s => s.t).join('\n'))}</textarea></label></div>`}
     <div class="grp">${remSel(cal && !id ? null : x.rm === -1 ? null : x.rm ?? 15)}</div>
     ${x.n || x.by || safe(x.u) ? `<div class="grp">${x.n || x.by ? `<div class="nt"><span>Notities</span><p class="mut">${esc(x.n)}${x.by ? ` ${hard({ by: x.by })}` : ''}</p></div>` : ''}${safe(x.u) ? `<a class="fr" href="${esc(safe(x.u))}" target="_blank" rel="noopener"><span>Link openen</span></a>` : ''}</div>` : ''}
@@ -751,7 +789,7 @@ const A = {
   plekall: () => { const l = voorstel(today()).filter(o => o.v), o = l.map(({ x }) => [x.id, S.items[x.id]]); l.forEach(({ x, v }) => verplaats(x.id, v.d, v.tm)); toast(`${l.length} taken ingepland.`, () => o.forEach(([i, v]) => put('items', i, v))); },
   del: b => { $('#dlg').open && $('#dlg').close(); removeItem(b.id); },
   goday: b => { if (b.d < today() && wkM === mon(today())) openB.pastw = true; setTimeout(() => $('#d_' + b.d)?.scrollIntoView({ block: 'start', behavior: Motion.off ? 'auto' : 'smooth' })); },
-  gogrp: b => { $('#g_' + b.k)?.scrollIntoView({ block: 'start', behavior: Motion.off ? 'auto' : 'smooth' }); return false; },
+  gogrp: b => { pf = pf === b.k ? null : b.k; openP = null; },
   pan: b => { openPan(pan === b.k ? null : b.k); },
   fold: b => { openB[b.k] = !(openB[b.k] ?? !!b.def); if (/^n\d+$/.test(b.k) && openB[b.k]) lees([S.meta.news.items[b.k.slice(1)]]); },
   nall: () => { lees(arr(S.meta.news?.items)); },
@@ -785,8 +823,17 @@ const A = {
   hulpt: b => { if (!b.v) { openB.hulpt = true; taakV(); setTimeout(() => { $('#hlpt')?.focus({ preventScroll: true }); $('#dlg').scrollTop = 1e6; }); return false; } const x = $('#hlpt').value.trim().slice(0, 400); mod(ed.id, y => { y.hulp = { at: Date.now(), ...(x ? { x } : {}) }; }); openB.hulpt = false; taakV(); }, new: b => { openItem(null, b.d, b.p); return false; },
   pmore: b => { openP = openP === b.id ? null : b.id; }, pedit: b => { openProj(b.id); return false; },
   pstat: (b, e) => { ed.s = b.n; for (const k of e.parentNode.children) k.setAttribute('aria-pressed', k === e); return false; },
-  psave: () => { const n = $('#j_n').value.trim(); if (!n) { $('#j_n').focus(); return false; } put('projects', ed.pid || uid(), { ...(S.projects[ed.pid] || {}), n, goal: $('#j_g').value.trim(), st: $('#j_s').value.trim(), s: ed.s }); $('#dlg').close(); },
-  pdel: () => { const id = ed.pid, old = S.projects[id]; $('#dlg').close(); put('projects', id, null); toast('Project verwijderd. De stappen blijven in je planner staan.', () => put('projects', id, old)); },
+  psave: () => {
+    const n = $('#j_n').value.trim(); if (!n) { $('#j_n').focus(); return false; } const o = S.projects[ed.pid] || {}, h = $('#j_h')?.value;
+    if (o.top || ed.top || !ed.pid && h === '') { const id = ed.pid || uid(); put('projects', id, { ...o, n, top: 1, ic: ed.ic || o.ic || 'map', kl: ed.kl || o.kl || PKL[0], o: o.o ?? 90 }); openB['t_' + id] = true; $('#dlg').close(); return toast('Project bewaard.'); }
+    const x = { ...o, n, goal: $('#j_g').value.trim(), b: $('#j_b').value.trim(), st: $('#j_s').value.trim(), s: ed.s }, tot = +$('#j_t').value.replace(',', '.'), by = $('#j_d').value;
+    if (h) x.h = h; else delete x.h; if (by) x.by = by; else delete x.by; if (tot > 0) x.tg = { nu: +$('#j_nu').value.replace(',', '.') || 0, tot, e: $('#j_e').value.trim().slice(0, 12) }; else delete x.tg;
+    put('projects', ed.pid || uid(), x); if (tab === 'projecten') openB['t_' + (h || '')] = true; $('#dlg').close(); toast('Doel bewaard.');
+  },
+  pic: (b, e) => { ed.ic = b.n; kies(e); return false; }, pkl: (b, e) => { ed.kl = b.n; kies(e); return false; },
+  topen: b => { openB['t_' + b.id] = !openB['t_' + b.id]; }, dnew: b => { openProj('', b.id || ''); return false; }, tnew: () => { openProj('', '', 1); return false; },
+  tgp: b => { const o = S.projects[b.id], v = Math.max(0, (+o.tg.nu || 0) + +b.v); put('projects', b.id, { ...o, tg: { ...o.tg, nu: v } }); if (v >= +o.tg.tot && (+o.tg.nu || 0) < +o.tg.tot) toast('Doel gehaald.'); },
+  pdel: () => { const id = ed.pid, old = S.projects[id]; if (old.top && subsV(id).length) { $('#j_f').textContent = 'Verplaats of verwijder eerst de subprojecten.'; return false; } $('#dlg').close(); put('projects', id, null); toast('Project verwijderd. De stappen blijven in je planner staan.', () => put('projects', id, old)); },
   settings: () => { openSettings(); return false; }, close: () => { $('#dlg').close(); return false; },
   wk: b => { wkM = +b.n ? add(wkM, +b.n) : mon(today()); }, rv: b => { if (rvV === 'week') { rvM = +b.n ? add(rvM, b.n * 7) : mon(today()); leegF(); } else if (rvV === 'maand') rvA = +b.n ? mPlus(rvA, +b.n) : today().slice(0, 7); else rvJ += +b.n; rvB = null; },
   rvv: b => { rvV = b.v; rvB = null; }, rvk: b => { rvK = b.k; }, rvb: b => { rvB = +b.n; },
@@ -982,19 +1029,20 @@ const run = (a, b = {}) => { Motion.touch(); if (A[a](b, document.body) !== fals
 const HOLD = {
   vandaag: [['Taak toevoegen', () => run('new', { d: today() })], ['Glas water erbij', () => run('water', { v: 1 })], ['Hoofd leegmaken', () => showPan('dump')], ['Nieuws', () => showPan('news')]],
   week: [['Deze week', () => { wkView = 'week'; run('wk', { n: 0 }); }], ['Maandoverzicht', () => run('wview', { v: 'maand' })], ['Plan trainingen', () => { wkView = 'week'; run('plantrain'); }]],
-  projecten: [['Nieuw project', () => run('pedit', { id: '' })], ['Alle projecten', () => drawer(true)]],
-  jaar: [['Levenswiel', () => look('#radar')], ['Doelen aanpassen', () => run('settings')]],
+  projecten: [['Nieuw project', () => run('tnew')], ['Nieuw doel', () => run('dnew')], ['Alle projecten', () => drawer(true)]],
+  jaar: [['Levenswiel', () => look('#radar')], ['Nieuw doel', () => run('dnew')], ['Gewoontes en werkdagen', () => run('settings')]],
   terugblik: [['Deze week', () => { rvV = 'week'; run('rv', { n: 0 }); }], ['Deze maand', () => { rvA = today().slice(0, 7); run('rvv', { v: 'maand' }); }], ['Dit jaar', () => { rvJ = +today().slice(0, 4); run('rvv', { v: 'jaar' }); }], ['Weekvragen invullen', () => { rvV = 'week'; rvM = mon(today()); openB.rvq = true; draw(true); look('#r_prof'); }]]
 };
 const QUICK = [['Taak of afspraak toevoegen', () => run('new', { d: today() })], ['Glas water erbij', () => run('water', { v: 1 })], ['Hoofd leegmaken', () => go('vandaag', () => showPan('dump'))], ['Nieuws', () => go('vandaag', () => showPan('news'))]];
-const EXTRA = [['Nieuw project', () => go('projecten', () => run('pedit', { id: '' }))], ['Levenswiel', () => go('jaar', () => look('#radar'))], ['Doelen en gewoontes aanpassen', () => run('settings')], ['Agenda synchroniseren', () => run('calnow')]];
+const EXTRA = [['Nieuw project', () => go('projecten', () => run('tnew'))], ['Levenswiel', () => go('jaar', () => look('#radar'))], ['Doelen en gewoontes aanpassen', () => run('settings')], ['Agenda synchroniseren', () => run('calnow')]];
 let mAll = false;
 let layer = null, picks = [], back = null;
 const opt = (l, sub, f) => { picks.push(f); return `<button class="op" data-k="${picks.length - 1}"><span>${esc(l)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`; };
 const plain = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 function found(q) {
   const ws = plain(q).split(/\s+/).filter(Boolean), t = today(), hit = v => { const p = plain(v); return ws.every(w => p.includes(w)); }, out = [];
-  for (const x of projs()) if (hit(x.n + ' ' + (x.goal || ''))) out.push([x.n, 'Project', () => go('projecten', () => { openP = x.id; draw(true); })]);
+  for (const x of tops()) if (hit(x.n)) out.push([x.n, 'Project', () => go('projecten', () => { toonP(x.id); draw(true); look('#t_' + CSS.escape(x.id)); })]);
+  for (const x of projs()) if (hit(x.n + ' ' + (x.goal || ''))) out.push([x.n, 'Subproject', () => go('projecten', () => { toonP(x.id); draw(true); look('#p_' + CSS.escape(x.id)); })]);
   for (const x of all().sort((a, b) => !!a.done - !!b.done || byDate(a, b))) if (hit(x.t)) out.push([x.t, [x.done ? 'Gedaan' : 'Taak', x.d && nice(x.d), tms(x)].filter(Boolean).join(', '), () => openTaak(x.id, x.d || '')]);
   for (const e of evList().filter(e => (e.dl || e.d) >= t || e.rep?.length).sort((a, b) => a.d.localeCompare(b.d))) if (hit(e.t)) out.push([e.t, [cname(e.c), nice(e.d), e.tm].filter(Boolean).join(', '), () => openEv(e.i)]);
   return out.slice(0, 8);
@@ -1017,7 +1065,7 @@ const DW = () => Math.min(304, innerWidth - 72);
 function drawer(on) {
   const e = $('#drawer'); if (on && layer !== 'drawer') {
     shut(); back = document.activeElement; layer = 'drawer'; picks = [];
-    e.innerHTML = `${opt('Zoeken', 'taken, afspraken en projecten', () => menu(true))}<h2>Overzicht</h2>${PS.map(([k, n]) => { const l = projs().filter(x => (x.s || 'later') === k); return l.length ? `<p class="mut">${n}</p>${l.map(x => { const o = steps(x.id).filter(i => !i.done).length; return opt(x.n, o ? `${o} ${o === 1 ? 'stap' : 'stappen'} open` : '', () => go('projecten', () => { openP = x.id; draw(true); look('#p_' + CSS.escape(x.id)); })); }).join('')}` : ''; }).join('')}<p class="mut">Meer</p>${opt('Levenswiel', '', () => go('jaar', () => look('#radar')))}${opt('Doelen en gewoontes aanpassen', '', () => run('settings'))}`;
+    e.innerHTML = `${opt('Zoeken', 'taken, afspraken en projecten', () => menu(true))}<h2>Overzicht</h2>${tops().map(x => { const l = steps0(x.id).filter(i => !i.done).length; picks.push(() => go('projecten', () => { toonP(x.id); draw(true); look('#t_' + CSS.escape(x.id)); })); return `<button class="op opp" data-k="${picks.length - 1}">${pic(x)}<span>${esc(x.n)}${l ? `<small>${cnt(l, 'stap', 'stappen')} open</small>` : ''}</span></button>`; }).join('')}<p class="mut">Meer</p>${opt('Levenswiel', '', () => go('jaar', () => look('#radar')))}${opt('Doelen en gewoontes aanpassen', '', () => run('settings'))}`;
     e.inert = false; veil(true);
   } else if (!on && layer === 'drawer') { layer = null; e.inert = true; veil(false); back?.isConnected && back.focus({ preventScroll: true }); }
   document.body.classList.toggle('dopen', on); document.body.style.removeProperty('--dx'); $('#ham').setAttribute('aria-expanded', on); if (on) e.focus();
