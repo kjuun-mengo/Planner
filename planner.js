@@ -166,7 +166,7 @@ function openPan(k) {
 const showPan = k => { if (k === 'dump') return look('#dump'); openPan(k); draw(true); look('#pan'); };
 /* dot: true = nieuw, getal = zoveel wacht er op jou */
 const tile = (k, t, s, dot) => `<button class="tl" id="tl_${k}" data-a="pan" data-k="${k}" aria-expanded="${pan === k}"><b>${t}</b><small>${s}</small>${dot > 0 && dot !== true ? `<i class="bdg" aria-label="${dot} open">${dot}</i>` : dot ? '<i class="nw" title="Nieuw"></i>' : ''}</button>`;
-const strip = (l, body) => `<div class="strip"><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${l.some(x => x[0] === pan) ? `<section class="pan" id="pan">${body()}</section>` : ''}</div>`;
+const strip = (l, body) => `<div class="strip"><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${l.some(x => x[0] === pan) ? `<section class="pan${pan === 'night' || pan === 'eve' ? ' gl' : ''}" id="pan">${body()}</section>` : ''}</div>`;
 /* wat je vandaag hebt ingezonden blijft staan, met de plek waar het terechtkwam */
 const plek = i => i.rep ? 'elke ' + i.rep.map(n => DN[n - 1]).join(', ') + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : i.d ? nice(i.d) + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : 'zonder datum';
 const sent = () => all().filter(i => !i.id.startsWith('p_') && i.c && iso(new Date(i.c)) === today()).sort((a, b) => b.c - a.c);
@@ -188,25 +188,31 @@ const lineBody = x => x.line && F.line == null ? `<h3>Eén regel over vandaag</h
 /* overzichten die Claude klaarzet in meta: night, eve en news */
 const arr = v => Array.isArray(v) ? v : [];
 const lnk = (u, n) => safe(u) ? `<a class="btn t" href="${esc(safe(u))}" target="_blank" rel="noopener">${n}</a>` : '';
-const bl = (h, l) => l.length ? `<h3>${h}</h3><ul class="bl">${l.map(i => `<li><div><p>${esc(i.t)}</p>${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}</div>${lnk(i.u, 'Openen')}</li>`).join('')}</ul>` : '';
+/* elk onderdeel een eigen glazen kaart per groep; wat klaar of mislukt is toont eerst alleen de titel */
+const NI = { ask: '<path d="M9 9.500a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17.500v.01"/>', go: '<path d="M6 12h12M13 7l5 5-5 5"/>', ok: '<path d="M6.500 12.500l4 4 7-9"/>', no: '<path d="M12 6.500v7M12 17.500v.01"/>' };
+const ngr = (h, k, l) => l.length ? `<section class="ng${k === 'ask' ? ' ask' : ''}"><h3><i class="nic"><svg viewBox="0 0 24 24" aria-hidden="true">${NI[k]}</svg></i>${h}<span>${l.length}</span></h3><ul class="bl">${l.join('')}</ul></section>` : '';
+const bl = (h, k, l) => ngr(h, k, l.map((i, n) => {
+  if (k === 'go') return `<li><div><p class="nt1">${esc(i.t)}</p>${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}</div>${safe(i.u) ? `<a class="btn p" href="${esc(safe(i.u))}" target="_blank" rel="noopener">Openen</a>` : ''}</li>`;
+  const f = 'nx' + k + n, o = openB[f]; return `<li class="fo"><button data-a="fold" data-k="${f}" id="${f}" aria-expanded="${!!o}"><span>${esc(i.t)}</span>${CHEV}</button>${o ? `<div class="nbd">${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}${lnk(i.u, 'Openen')}</div>` : ''}</li>`;
+}));
 /* vragen van Claude: ja, nee of een eigen antwoord; de uurlijkse ronde (:22, 6 tot en met 22 uur) verwerkt het */
 const ansOf = i => (S.meta.ans || {})[i.k || i.t];
 const openQ = l => arr(l).filter(i => !ansOf(i)).length;
 function rondeAt() { const n = new Date(), h = n.getHours() + (n.getMinutes() >= 20 ? 1 : 0); return h > 22 ? 'morgen rond 6.25 uur' : `rond ${Math.max(6, h)}.25 uur`; }
 function askL(l, w) {
-  return !arr(l).length ? '' : `<h3>Vraag aan jou</h3><ul class="bl ask">${arr(l).map((i, n) => {
+  return ngr('Vraag aan jou', 'ask', arr(l).map((i, n) => {
     const a = ansOf(i), id = `${w}${n}`, at = `data-w="${w}" data-n="${n}"`, o = openB.ans === id;
     const uit = [i.ja && `<b>Ja:</b> ${esc(i.ja)}`, i.nee && `<b>Nee:</b> ${esc(i.nee)}`].filter(Boolean).map(x => `<p class="mut">${x}</p>`).join('');
-    return `<li><div><p>${esc(i.t)}</p>${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}${a ? '' : uit}</div>${lnk(i.u, 'Openen')}${a && !o
-      ? `<div class="aw"><p class="said">${{ ja: 'Ja', nee: 'Nee' }[a.a] || esc(a.x)}</p><div class="row sp">${a.ok ? `<span class="ok">${TICK}Verwerkt</span>` : `<span class="ok">${TICK}Verstuurd om ${hm(a.at)}</span><button class="btn t" id="aw${id}" data-a="answ" ${at}>Wijzig</button>`}</div><p class="mut">${a.ok ? esc(a.r || '') : `Claude verwerkt dit ${rondeAt()}.`}</p></div>`
+    return `<li${a ? '' : ' class="opn"'}><div><p class="nt1">${esc(i.t)}</p>${i.s && !a ? `<p class="mut">${esc(i.s)}</p>` : ''}${a ? '' : uit}</div>${lnk(i.u, 'Openen')}${a && !o
+      ? `<div class="aw">${a.a === 'anders' ? `<p class="said">${esc(a.x)}</p>` : ''}<div class="row sp"><span class="ok">${TICK}${{ ja: 'Ja, ', nee: 'Nee, ' }[a.a] || ''}${a.a === 'anders' ? (a.ok ? 'Verwerkt' : 'Verstuurd') : a.ok ? 'verwerkt' : 'verstuurd'}${a.ok ? '' : ` om ${hm(a.at)}`}</span>${a.ok ? '' : `<button class="btn t" id="aw${id}" data-a="answ" ${at}>Wijzig</button>`}</div><p class="mut">${a.ok ? esc(a.r || '') : `Claude verwerkt dit ${rondeAt()}.`}</p></div>`
       : `<div class="aw"><div class="seg3">${[['ja', 'Ja'], ['nee', 'Nee'], ['anders', 'Anders']].map(([k, t]) => `<button class="btn${k === 'ja' && !o ? ' p' : ''}" id="a${k}${id}" data-a="ans" data-v="${k}" ${at}${k === 'anders' ? ` aria-expanded="${o}"` : ''}>${t}</button>`).join('')}</div>${o ? `<textarea id="antx" rows="2" aria-label="Jouw antwoord" placeholder="Wat wil je dat ik doe?">${esc(F.antx ?? '')}</textarea><div class="row"><button class="btn p" id="ansb" data-a="ans" data-v="x" ${at}>Verstuur</button></div>` : ''}</div>`}</li>`;
-  }).join('')}</ul>`;
+  }));
 }
 function eveBody(e) {
   const a = arr(e.acts);
   return `${e.t ? `<p>${esc(e.t)}</p>` : ''}${askL(e.ask, 'eve')}${a.length ? `<ul class="bl">${a.map((i, k) => { const it = S.items[i.id]; return `<li><div><p>${it?.done ? '<s>' + esc(i.t) + '</s>' : esc(i.t)}</p><p class="mut">${[i.from && 'uit ' + esc(i.from), i.m && esc(i.m) + ' min', i.by && 'uiterlijk ' + nice(i.by), i.s && esc(i.s)].filter(Boolean).join(', ')}</p></div><div class="row">${it ? `<button class="btn t" data-a="edit" data-id="${esc(i.id)}" data-d="${esc(it.d || '')}">${it.done ? 'Gedaan' : 'Bekijk'}</button>` : `<button class="btn" data-a="evadd" data-n="${k}">Zet in planner</button>`}${lnk(i.u, 'Openen')}</div></li>`; }).join('')}</ul>` : '<p class="mut">Geen acties nodig.</p>'}`;
 }
-const nightBody = n => askL(n.ask, 'night') + bl('Begin hier', n.start?.t ? [n.start] : []) + bl('Klaar', arr(n.done)) + bl('Niet gelukt', arr(n.fail));
+const nightBody = n => askL(n.ask, 'night') + bl('Begin hier', 'go', n.start?.t ? [n.start] : []) + bl('Klaar', 'ok', arr(n.done)) + bl('Niet gelukt', 'no', arr(n.fail));
 function newsBody() {
   const l = arr(S.meta.news?.items);
   return l.length ? `<ul class="nws">${l.map((i, k) => { const o = openB['n' + k]; return `<li><button data-a="fold" data-k="n${k}" aria-expanded="${!!o}"><span>${esc(i.t)}</span><small>${[esc(i.b || ''), /^\d{4}-\d\d-\d\d$/.test(i.p || '') && nice(i.p)].filter(Boolean).join(', ')}</small></button>${o ? `<div class="nb"><p>${esc(i.s)}</p>${i.w ? `<p class="mut">${esc(i.w)}</p>` : ''}${lnk(i.u, 'Lees het artikel')}</div>` : ''}</li>`; }).join('')}</ul>` : '<p class="mut">Je overzicht verschijnt hier elke ochtend rond 7.00 uur.</p>';
