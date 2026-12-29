@@ -163,11 +163,10 @@ const seenB = (() => { try { return JSON.parse(localStorage.seen || '{}'); } cat
 function openPan(k) {
   pan = k; if (S.meta[k]?.at) { seenB[k] = S.meta[k].at; try { localStorage.seen = JSON.stringify(seenB); } catch {} }
   if (k) queueMicrotask(() => { if (!Motion.off) Motion.reveal('pan', () => $('#pan')); });
-  if (k === 'line') queueMicrotask(() => $('#line')?.focus({ preventScroll: true }));
 }
 const showPan = k => { if (k === 'dump') return look('#dump'); openPan(k); draw(true); look('#pan'); };
 /* dot: true = nieuw, getal = zoveel wacht er op jou */
-const tile = (k, t, s, dot) => `<button class="tl" id="tl_${k}" data-a="pan" data-k="${k}" aria-expanded="${pan === k}"><b>${t}</b><small>${s}</small>${dot > 0 && dot !== true ? `<i class="bdg" aria-label="${dot} open">${dot}</i>` : dot ? '<i class="nw" title="Nieuw"></i>' : ''}</button>`;
+const tile = (k, t, s, dot, af) => `<button class="tl${af ? ' kl' : ''}" id="tl_${k}" data-a="pan" data-k="${k}" aria-expanded="${pan === k}"><b>${t}</b><small>${s}</small>${dot > 0 && dot !== true ? `<i class="bdg" aria-label="${dot} open">${dot}</i>` : dot ? '<i class="nw" title="Nieuw"></i>' : ''}</button>`;
 const strip = (l, body) => `<div class="strip"><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${l.some(x => x[0] === pan) ? `<section class="pan${pan === 'night' || pan === 'eve' ? ' gl' : ''}" id="pan">${body()}</section>` : ''}</div>`;
 /* wat je vandaag hebt ingezonden blijft staan, met de plek waar het terechtkwam */
 const plek = i => i.rep ? 'elke ' + i.rep.map(n => DN[n - 1]).join(', ') + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : i.d ? nice(i.d) + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : 'zonder datum';
@@ -184,9 +183,6 @@ function dumpBar() {
   const l = sent(), n = l.length;
   return `<section class="dmp ${n ? '' : 'go'}"><label for="dump"><b>Hoofd leegmaken</b><span class="ndg">${nudge(n)}</span></label><div class="db"><textarea id="dump" rows="1" placeholder="${n ? 'Nog iets? Typ of spreek in' : 'Typ of spreek in'}">${val('dump')}</textarea><button class="btn p" id="sort" data-a="dump" aria-label="Zet op zijn plek"><svg class="a" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><svg class="b" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7.500-9"/></svg></button></div><p class="mut dh">Eén gedachte per regel. Ik zet ze op de juiste dag.</p>${n ? foldB('sent', `<span class="ok">${TICK}Vandaag ingezonden: ${n}</span>`) + (openB.sent ? sentList(l) : '') : ''}</section>`;
 }
-const lineTile = x => ['line', 'Eén regel', F.line != null && F.line !== (x.line || '') ? 'concept' : x.line ? `${TICK}bewaard` : 'nog leeg'];
-const lineBody = x => x.line && F.line == null ? `<h3>Eén regel over vandaag</h3><p class="said">${esc(x.line)}</p><div class="row sp"><span class="ok">${TICK}Bewaard${x.lineAt ? ' om ' + hm(x.lineAt) : ''}</span><button class="btn t" id="linee" data-a="lineedit">Aanpassen</button></div>`
-  : `<h3><label for="line">Eén regel over vandaag</label></h3><textarea id="line" rows="2" placeholder="Wat wil je onthouden?">${esc(F.line ?? '')}</textarea><div class="row"><button class="btn p" id="lineb" data-a="line">Bewaar</button></div>`;
 /* overzichten die Claude klaarzet in meta: night, eve en news */
 const arr = v => Array.isArray(v) ? v : [];
 const lnk = (u, n) => safe(u) ? `<a class="btn t" href="${esc(safe(u))}" target="_blank" rel="noopener">${n}</a>` : '';
@@ -230,11 +226,13 @@ function newsBody() {
   return l.length ? `<ul class="nws">${l.map((i, k) => { const o = openB['n' + k], v = !rdN.includes(nkey(i)); return `<li${v ? ' class="unr"' : ''}><button data-a="fold" data-k="n${k}" id="nb${k}" aria-expanded="${!!o}"><span>${v ? '<i class="urd" aria-label="Ongelezen"></i>' : ''}${esc(i.t)}</span><small>${[esc(i.b || ''), /^\d{4}-\d\d-\d\d$/.test(i.p || '') && nice(i.p)].filter(Boolean).join(', ')}</small></button>${o ? `<div class="nb"><p>${esc(i.s)}</p>${i.w ? `<p class="mut">${esc(i.w)}</p>` : ''}${lnk(i.u, 'Lees het artikel')}</div>` : ''}</li>`; }).join('')}</ul>${unread().length ? '<div class="row"><button class="btn" id="nall" data-a="nall">Alles gelezen</button></div>' : `<p class="ok">${TICK}Alles gelezen</p>`}` : '<p class="mut">Je overzicht verschijnt hier elke ochtend rond 7.00 uur.</p>';
 }
 function outStrip(t, x) {
-  const { eve: e, night: n, news: w } = S.meta, l = [lineTile(x)], nw = (k, m) => !!m?.at && seenB[k] !== m.at;
-  if (e?.d === t) { const o = arr(e.acts).filter(i => !straks(i.id)).length; const q = openQ(e.ask); l.push(['eve', 'Te regelen', q + o ? `${q + o} open` : 'niets open', new Date().getHours() >= 20 ? q + o : 0]); /* bolletje pas vanaf 20.00 uur, tegelijk met de melding */ }
-  if (n?.d === t) { const q = nightN(n), d = arr(n.done).length; l.push(['night', 'Vannacht', q ? `${q} open` : `${d} klaar`, q || nw('night', n)]); }
-  const ni = arr(w?.items); l.push(['news', 'Nieuws', ni.length ? cnt(ni.length, 'bericht', 'berichten') : 'morgenochtend', unread().length]);
-  return strip(l, () => pan === 'line' ? lineBody(x) : pan === 'eve' ? eveBody(e) : pan === 'night' ? nightBody(n) : newsBody());
+  /* altijd dezelfde drie tegels. Vijfde waarde: klaar, dan wordt de tegel doorzichtig glas */
+  const { eve: e0, night: n0, news: w } = S.meta, e = e0?.d === t && e0, n = n0?.d === t && n0, l = [];
+  const a = e ? openQ(e.ask) + arr(e.acts).filter(i => !straks(i.id)).length : 0, v = n ? nightN(n) : 0, d = arr(n?.done).length, b = unread().length;
+  l.push(['eve', 'Te regelen', a ? `${a} open` : e ? 'alles klaar' : 'om 20.00 uur', new Date().getHours() >= 20 ? a : 0, !a]); /* bolletje pas vanaf 20.00 uur, tegelijk met de melding */
+  l.push(['night', 'Vannacht', v ? `${v} open` : n ? (d ? `${d} klaar` : 'alles klaar') : 'niets open', v, !v]);
+  l.push(['news', 'Nieuws', b ? `${b} nieuw` : arr(w?.items).length ? 'gelezen' : 'morgen', b, !b]);
+  return strip(l, () => pan === 'eve' ? (e ? eveBody(e) : '<p class="mut">Hier staat elke avond om 20.00 uur wat jij nog moet regelen.</p>') : pan === 'night' ? (n ? nightBody(n) : '<p class="mut">Hier staat elke ochtend wat er vannacht is gedaan.</p>') : newsBody());
 }
 /* agenda van vandaag: wat voorbij of al langer klaar is klapt in, de eerstvolgende licht op */
 function agenda(t) {
@@ -671,8 +669,6 @@ const A = {
   ander: b => { alt[b.id] = (alt[b.id] || 0) + 1; },
   plekall: () => { const l = voorstel(today()).filter(o => o.v), o = l.map(({ x }) => [x.id, S.items[x.id]]); l.forEach(({ x, v }) => verplaats(x.id, v.d, v.tm)); toast(`${l.length} taken ingepland.`, () => o.forEach(([i, v]) => put('items', i, v))); },
   del: b => { $('#dlg').open && $('#dlg').close(); removeItem(b.id); },
-  line: () => { const v = $('#line').value.trim(); if (!v && !day(today()).line) return $('#line').focus(); setDay(today(), x => { x.line = v; x.lineAt = Date.now(); }); delete F.line; toast(v ? 'Bewaard.' : 'Regel gewist.'); },
-  lineedit: () => { F.line = day(today()).line || ''; setTimeout(() => $('#line')?.focus()); },
   goday: b => { if (b.d < today() && wkM === mon(today())) openB.pastw = true; setTimeout(() => $('#d_' + b.d)?.scrollIntoView({ block: 'start', behavior: Motion.off ? 'auto' : 'smooth' })); },
   gogrp: b => { $('#g_' + b.k)?.scrollIntoView({ block: 'start', behavior: Motion.off ? 'auto' : 'smooth' }); return false; },
   pan: b => { openPan(pan === b.k ? null : b.k); },
@@ -745,7 +741,7 @@ const A = {
   }
 };
 const pick = (arr, b, e) => { const n = +b.n, i = arr.indexOf(n); i < 0 ? arr.push(n) : arr.splice(i, 1); e.setAttribute('aria-pressed', i < 0); syncDlg(); return false; };
-document.addEventListener('click', ev => { const e = ev.target.closest('[data-a]'); if (!e || !ready) return; Motion.touch(); const k = e.dataset.a, id = e.id, was = k === 'dump' ? $('#dump').value.trim() : k === 'line' ? $('#line').value.trim() : ''; if (A[k](e.dataset, e) !== false) { draw(true); confirmed(k, id, e.dataset, was); } });
+document.addEventListener('click', ev => { const e = ev.target.closest('[data-a]'); if (!e || !ready) return; Motion.touch(); const k = e.dataset.a, id = e.id, was = k === 'dump' ? $('#dump').value.trim() : ''; if (A[k](e.dataset, e) !== false) { draw(true); confirmed(k, id, e.dataset, was); } });
 /* pulse to confirm: alleen als er echt iets is gelukt */
 function confirmed(k, id, b, was) {
   if (k === 'water') { if (+b.v > 0) Motion.pulse($('#glass')); }
@@ -753,7 +749,6 @@ function confirmed(k, id, b, was) {
   else if (k === 'train') { if (day(today()).trained) Motion.pulse(document.getElementById(id)); }
   else if (k === 'invest') { const e = document.getElementById(id); if (e?.getAttribute('aria-pressed') === 'true') Motion.pulse(e); }
   else if (k === 'dump') { if (was) { Motion.pulse($('#sort')); if (!Motion.off) Motion.sentTick(); } }
-  else if (k === 'line') { if (was) Motion.pulse($('#pan .ok')); }
 }
 document.addEventListener('change', ev => {
   if (!ed || !['e_m', 'e_z'].includes(ev.target.id)) return; const h = $('#e_h'), a = $('#e_m').value, z = $('#e_z');
