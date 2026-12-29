@@ -231,7 +231,7 @@ function newsBody() {
 }
 function outStrip(t, x) {
   const { eve: e, night: n, news: w } = S.meta, l = [lineTile(x)], nw = (k, m) => !!m?.at && seenB[k] !== m.at;
-  if (e?.d === t) { const o = arr(e.acts).filter(i => !straks(i.id)).length; const q = openQ(e.ask); l.push(['eve', 'Avond', q ? cnt(q, 'vraag', 'vragen') : o ? cnt(o, 'actie', 'acties') : 'niets open', q || nw('eve', e)]); }
+  if (e?.d === t) { const o = arr(e.acts).filter(i => !straks(i.id)).length; const q = openQ(e.ask); l.push(['eve', 'Te regelen', q + o ? `${q + o} open` : 'niets open', new Date().getHours() >= 20 ? q + o : 0]); /* bolletje pas vanaf 20.00 uur, tegelijk met de melding */ }
   if (n?.d === t) { const q = nightN(n), d = arr(n.done).length; l.push(['night', 'Vannacht', q ? `${q} open` : `${d} klaar`, q || nw('night', n)]); }
   const ni = arr(w?.items); l.push(['news', 'Nieuws', ni.length ? cnt(ni.length, 'bericht', 'berichten') : 'morgenochtend', unread().length]);
   return strip(l, () => pan === 'line' ? lineBody(x) : pan === 'eve' ? eveBody(e) : pan === 'night' ? nightBody(n) : newsBody());
@@ -855,7 +855,7 @@ const relay = (() => {
   setInterval(ronde, 8000); document.addEventListener('visibilitychange', () => { if (document.hidden) fresh = false; else ronde(); });
   return { ronde };
 })();
-const taakIn = id => { if (!S.items[id]) return; const d = $('#dlg'); if (d.open && !d.querySelector('#tk_w')) return; go('vandaag'); openTaak(id, S.items[id].rep ? today() : S.items[id].d || ''); };
+const taakIn = id => { if (id === 'eve') { if ($('#dlg').open) return; go('vandaag'); if (S.meta.eve?.d === today()) { pan = 'eve'; draw(true); setTimeout(() => look('#tl_eve'), 100); } return; } if (!S.items[id]) return; const d = $('#dlg'); if (d.open && !d.querySelector('#tk_w')) return; go('vandaag'); openTaak(id, S.items[id].rep ? today() : S.items[id].d || ''); };
 const takeHash = async () => {
   if (ready && location.hash.startsWith('#taak-')) { const id = decodeURIComponent(location.hash.slice(6)); try { history.replaceState(null, '', '#vandaag'); } catch {} setTimeout(() => taakIn(id), 50); return; }
   if (!ready || !location.hash.startsWith('#sync-')) return;
@@ -870,7 +870,7 @@ const takeHash = async () => {
 };
 const route = () => { shut(); takeHash(); const h = location.hash.slice(1); tab = TABS.includes(h) ? h : 'vandaag'; draw(true); scrollTo(0, 0); };
 addEventListener('hashchange', route);
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.taak && ready) return S.items[e.data.taak] ? taakIn(e.data.taak) : go('vandaag'); if (e.data === 'vandaag' && !$('#dlg').open) { go('vandaag'); scrollTo(0, 0); } });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.taak && ready) return S.items[e.data.taak] || e.data.taak === 'eve' ? taakIn(e.data.taak) : go('vandaag'); if (e.data === 'vandaag' && !$('#dlg').open) { go('vandaag'); scrollTo(0, 0); } });
 let last = today();
 setInterval(() => { if (ready && tab === 'vandaag' && !document.hidden && !document.querySelector('dialog[open]')) draw(); }, 6e4);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ready) { if (today() !== last) { last = today(); wkM = rvM = mon(last); more = false; } draw(); autoHevy(); } });
