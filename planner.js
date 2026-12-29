@@ -397,7 +397,7 @@ function draw(force) {
   const w = $('#liq'); if (w) { w.style.transform = `translateY(${liqY}px)`; w.getBoundingClientRect(); liqY = +w.dataset.y; w.style.transform = `translateY(${liqY}px)`; }
   for (const l of document.querySelectorAll('nav a')) l.hash === '#' + tab ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current');
   const blob = $('#drop'), at = String([...document.querySelectorAll('nav a')].findIndex(l => l.hash === '#' + tab));
-  if (!nd?.on && blob.style.getPropertyValue('--i') !== at) { blob.style.setProperty('--i', at); blob.classList.remove('go'); void blob.offsetWidth; blob.classList.add('go'); for (const l of document.querySelectorAll('nav a')) l.classList.toggle('go', l.hash === '#' + tab); }
+  if (!nd?.on && blob.dataset.at !== at) { blob.dataset.at = at; blob.style.setProperty('--i', at); blob.classList.remove('go'); void blob.offsetWidth; blob.classList.add('go'); for (const l of document.querySelectorAll('nav a')) l.classList.toggle('go', l.hash === '#' + tab); }
   if (a && !typing()) { const e = document.getElementById(a); if (e && $('#app').contains(e)) e.focus({ preventScroll: true }); }
   scrollTo(0, y);
   titled(); Motion.after(app, page());
@@ -905,8 +905,8 @@ const grow = (e, kf, o) => Motion.off ? null : e.animate(kf, { duration: 340, ea
 function menu(on) {
   const e = $('#menu'), n = $('nav'); if (on === (layer === 'menu')) return; e.getAnimations().forEach(a => a.cancel());
   if (on) { shut(); back = document.activeElement; layer = 'menu'; $('#mq').value = ''; mAll = false; fillMenu(); e.hidden = false; veil(true); }
-  const m = e.getBoundingClientRect(), b = n.getBoundingClientRect(), small = `inset(${m.height - b.height}px ${m.right - b.right}px 0px ${b.left - m.left}px round 36px)`, big = 'inset(0px 0px 0px 0px round 32px)';
-  $('#mb').setAttribute('aria-expanded', on); n.classList.toggle('gone', on); if (on) Motion.swap($('#mx .a'), $('#mx .b')); else Motion.swap($('#mx .b'), $('#mx .a'));
+  const m = e.getBoundingClientRect(), b = n.getBoundingClientRect(), small = `inset(${m.height - b.height}px ${m.right - b.right}px 0px ${b.left - m.left}px round 28px)`, big = 'inset(0px 0px 0px 0px round 32px)';
+  n.classList.toggle('gone', on); if (on) Motion.swap($('#mx .a'), $('#mx .b')); else Motion.swap($('#mx .b'), $('#mx .a'));
   if (on) { grow(e, [{ clipPath: small }, { clipPath: big }], { easing: Motion.SPRING }); grow($('#mres'), [{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }]); if (matchMedia('(pointer:fine)').matches) $('#mq').focus(); else e.focus(); }
   else { layer = null; veil(false); const a = grow(e, [{ clipPath: big }, { clipPath: small, opacity: .4 }], { duration: 220 }); if (a) a.onfinish = () => { if (layer !== 'menu') e.hidden = true; }; else e.hidden = true; back?.isConnected && back.focus({ preventScroll: true }); }
 }
@@ -914,7 +914,7 @@ const DW = () => Math.min(304, innerWidth - 72);
 function drawer(on) {
   const e = $('#drawer'); if (on && layer !== 'drawer') {
     shut(); back = document.activeElement; layer = 'drawer'; picks = [];
-    e.innerHTML = `<h2>Overzicht</h2>${PS.map(([k, n]) => { const l = projs().filter(x => (x.s || 'later') === k); return l.length ? `<p class="mut">${n}</p>${l.map(x => { const o = steps(x.id).filter(i => !i.done).length; return opt(x.n, o ? `${o} ${o === 1 ? 'stap' : 'stappen'} open` : '', () => go('projecten', () => { openP = x.id; draw(true); look('#p_' + CSS.escape(x.id)); })); }).join('')}` : ''; }).join('')}<p class="mut">Meer</p>${opt('Levenswiel', '', () => go('jaar', () => look('#radar')))}${opt('Doelen en gewoontes aanpassen', '', () => run('settings'))}`;
+    e.innerHTML = `${opt('Zoeken', 'taken, afspraken en projecten', () => menu(true))}<h2>Overzicht</h2>${PS.map(([k, n]) => { const l = projs().filter(x => (x.s || 'later') === k); return l.length ? `<p class="mut">${n}</p>${l.map(x => { const o = steps(x.id).filter(i => !i.done).length; return opt(x.n, o ? `${o} ${o === 1 ? 'stap' : 'stappen'} open` : '', () => go('projecten', () => { openP = x.id; draw(true); look('#p_' + CSS.escape(x.id)); })); }).join('')}` : ''; }).join('')}<p class="mut">Meer</p>${opt('Levenswiel', '', () => go('jaar', () => look('#radar')))}${opt('Doelen en gewoontes aanpassen', '', () => run('settings'))}`;
     e.inert = false; veil(true);
   } else if (!on && layer === 'drawer') { layer = null; e.inert = true; veil(false); back?.isConnected && back.focus({ preventScroll: true }); }
   document.body.classList.toggle('dopen', on); document.body.style.removeProperty('--dx'); $('#ham').setAttribute('aria-expanded', on); if (on) e.focus();
@@ -928,7 +928,7 @@ function hold(a) {
 function shut() { if (layer === 'menu') menu(false); else if (layer === 'drawer') drawer(false); else if (layer === 'hold') hold(null); }
 const choose = b => { const f = picks[+b.dataset.k]; shut(); f?.(); };
 document.addEventListener('click', e => { const b = e.target.closest('.op'); if (b) choose(b); });
-$('#scrim').addEventListener('click', shut); $('#mb').addEventListener('click', () => ready && menu(true)); $('#mx').addEventListener('click', shut); $('#ham').addEventListener('click', () => ready && drawer(layer !== 'drawer'));
+$('#scrim').addEventListener('click', shut); $('#mx').addEventListener('click', shut); $('#ham').addEventListener('click', () => ready && drawer(layer !== 'drawer'));
 $('#mres').addEventListener('click', e => { if (!e.target.closest('#mmore')) return; mAll = true; fillMenu(); const l = $('#mres').children; if (!Motion.off) [...l].slice(QUICK.length).forEach((x, i) => Motion.reveal('mm' + i, () => x)); l[QUICK.length]?.focus({ preventScroll: true }); l[l.length - 1]?.scrollIntoView({ block: 'nearest' }); });
 $('#mq').addEventListener('input', fillMenu); $('#mq').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#mres .op'); if (b && $('#mq').value.trim()) choose(b); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && layer) shut(); });
@@ -938,18 +938,28 @@ visualViewport?.addEventListener('resize', () => document.documentElement.style.
 /* het glas in de menubalk verschuiven: het volgt je vinger of muis en opent bij loslaten het onderdeel eronder */
 let nd = null;
 { const nv = $('nav'), dp = $('#drop'), links = [...nv.querySelectorAll('a')];
+  /* het glas loopt per beeldje soepel achter je vinger aan; na loslaten neemt de overgang in css het over */
+  let raf = 0, pos = 0, vel = 0, was = 0;
+  const stap = t => {
+    if (!nd?.on) { raf = 0; return; } const dt = Math.min(32, t - was || 16); was = t;
+    const oud = pos; pos += (nd.to - pos) * (Motion.off ? 1 : 1 - Math.exp(-dt / 38)); vel += (Math.min(1, Math.abs(pos - oud) / dt * 90) - vel) * .18;
+    dp.style.setProperty('--i', pos.toFixed(4)); dp.style.setProperty('--v', vel.toFixed(3)); raf = requestAnimationFrame(stap);
+  };
+  /* eerst het glas laten vertrekken, dan pas het nieuwe scherm tekenen: zo hapert de beweging niet */
+  const naar = k => { dp.style.setProperty('--i', String(k)); requestAnimationFrame(() => setTimeout(() => go(links[k].hash.slice(1)))); };
+  nv.addEventListener('click', e => { const k = links.indexOf(e.target.closest('a')); if (k < 0 || !ready || e.defaultPrevented || e.metaKey || e.ctrlKey || links[k].hash === '#' + tab) return; e.preventDefault(); naar(k); });
   const near = k => links.forEach((l, i) => l.classList.toggle('near', i === k));
-  nv.addEventListener('pointerdown', e => { if (e.button || !e.isPrimary || !ready || layer || !e.target.closest('a')) return; nd = { id: e.pointerId, x: e.clientX, lx: e.clientX }; });
+  nv.addEventListener('pointerdown', e => { if (e.button || !e.isPrimary || !ready || layer || !e.target.closest('a')) return; nd = { id: e.pointerId, x: e.clientX }; });
   nv.addEventListener('pointermove', e => {
     if (!nd || e.pointerId !== nd.id) return;
-    if (!nd.on) { if (hp?.on || Math.abs(e.clientX - nd.x) < 8) return; if (hp) { clearTimeout(hp.t); hp = null; } nd.on = true; nv.setPointerCapture(e.pointerId); nv.classList.add('slide'); }
-    const a = links[0].getBoundingClientRect(), raw = (e.clientX - a.left) / a.width - .5, at = Math.max(0, Math.min(links.length - 1, raw)), v = Math.min(1, Math.abs(e.clientX - nd.lx) / 16);
-    nd.lx = e.clientX; nd.at = at; dp.style.setProperty('--i', (at + Motion.rub(raw - at, .2)).toFixed(3)); dp.style.setProperty('--v', v.toFixed(2)); near(Math.round(at));
+    if (!nd.on) { if (hp?.on || Math.abs(e.clientX - nd.x) < 8) return; if (hp) { clearTimeout(hp.t); hp = null; } nd.on = true; pos = +dp.style.getPropertyValue('--i') || 0; vel = 0; was = 0; nv.setPointerCapture(e.pointerId); nv.classList.add('slide'); }
+    const a = links[0].getBoundingClientRect(), raw = (e.clientX - a.left) / a.width - .5, at = Math.max(0, Math.min(links.length - 1, raw));
+    nd.at = at; nd.to = at + Motion.rub(raw - at, .2); if (!raf) raf = requestAnimationFrame(stap); near(Math.round(at));
   });
   const drop = (e, ok) => {
-    if (!nd || e.pointerId !== nd.id) return; const d = nd; nd = null; if (!d.on) return; eat(); nv.classList.remove('slide'); dp.style.removeProperty('--v'); near(-1);
+    if (!nd || e.pointerId !== nd.id) return; const d = nd; nd = null; if (!d.on) return; cancelAnimationFrame(raf); raf = 0; eat(); nv.classList.remove('slide'); dp.style.removeProperty('--v'); near(-1);
     const old = links.findIndex(l => l.hash === '#' + tab), k = ok ? Math.round(d.at) : old;
-    if (k === old) dp.style.setProperty('--i', String(old)); else go(links[k].hash.slice(1));
+    if (k === old) dp.style.setProperty('--i', String(old)); else naar(k);
   };
   nv.addEventListener('pointerup', e => drop(e, true)); nv.addEventListener('pointercancel', e => drop(e, false)); }
 
