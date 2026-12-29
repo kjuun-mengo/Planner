@@ -164,7 +164,8 @@ function openPan(k) {
   if (k === 'line') queueMicrotask(() => $('#line')?.focus({ preventScroll: true }));
 }
 const showPan = k => { if (k === 'dump') return look('#dump'); openPan(k); draw(true); look('#pan'); };
-const tile = (k, t, s, dot) => `<button class="tl" id="tl_${k}" data-a="pan" data-k="${k}" aria-expanded="${pan === k}"><b>${t}</b><small>${s}</small>${dot ? '<i class="nw" title="Nieuw"></i>' : ''}</button>`;
+/* dot: true = nieuw, getal = zoveel wacht er op jou */
+const tile = (k, t, s, dot) => `<button class="tl" id="tl_${k}" data-a="pan" data-k="${k}" aria-expanded="${pan === k}"><b>${t}</b><small>${s}</small>${dot > 0 && dot !== true ? `<i class="bdg" aria-label="${dot} open">${dot}</i>` : dot ? '<i class="nw" title="Nieuw"></i>' : ''}</button>`;
 const strip = (l, body) => `<div class="strip"><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${l.some(x => x[0] === pan) ? `<section class="pan" id="pan">${body()}</section>` : ''}</div>`;
 /* wat je vandaag hebt ingezonden blijft staan, met de plek waar het terechtkwam */
 const plek = i => i.rep ? 'elke ' + i.rep.map(n => DN[n - 1]).join(', ') + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : i.d ? nice(i.d) + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : 'zonder datum';
@@ -212,9 +213,9 @@ function newsBody() {
 }
 function outStrip(t, x) {
   const { eve: e, night: n, news: w } = S.meta, l = [lineTile(x)], nw = (k, m) => !!m?.at && seenB[k] !== m.at;
-  if (e?.d === t) { const o = arr(e.acts).filter(i => !S.items[i.id]?.done).length; const q = openQ(e.ask); l.push(['eve', 'Avond', q ? cnt(q, 'vraag', 'vragen') : o ? cnt(o, 'actie', 'acties') : 'niets open', nw('eve', e)]); }
-  if (n?.d === t) { const q = openQ(n.ask), d = arr(n.done).length; l.push(['night', 'Vannacht', q ? cnt(q, 'vraag', 'vragen') : `${d} klaar`, nw('night', n)]); }
-  const ni = arr(w?.items); l.push(['news', 'Nieuws', ni.length ? cnt(ni.length, 'bericht', 'berichten') : 'morgenochtend', w?.d === t && nw('news', w)]);
+  if (e?.d === t) { const o = arr(e.acts).filter(i => !S.items[i.id]?.done).length; const q = openQ(e.ask); l.push(['eve', 'Avond', q ? cnt(q, 'vraag', 'vragen') : o ? cnt(o, 'actie', 'acties') : 'niets open', q || nw('eve', e)]); }
+  if (n?.d === t) { const q = openQ(n.ask), d = arr(n.done).length; l.push(['night', 'Vannacht', q ? cnt(q, 'vraag', 'vragen') : `${d} klaar`, q || nw('night', n)]); }
+  const ni = arr(w?.items); l.push(['news', 'Nieuws', ni.length ? cnt(ni.length, 'bericht', 'berichten') : 'morgenochtend', nw('news', w) && ni.length]);
   return strip(l, () => pan === 'line' ? lineBody(x) : pan === 'eve' ? eveBody(e) : pan === 'night' ? nightBody(n) : newsBody());
 }
 /* agenda van vandaag: wat voorbij of al langer klaar is klapt in, de eerstvolgende licht op */
@@ -410,18 +411,18 @@ const stage = () => document.documentElement.style.setProperty('--oy', scrollY +
 const tog = (sel, a) => `<div class="tog">${DN.map((n, i) => `<button type="button" data-a="${a}" data-n="${i + 1}" aria-pressed="${sel.includes(i + 1)}">${n}</button>`).join('')}</div>`;
 /* Taak en afspraak hebben de indeling van Apple Agenda. Het echte veld ligt onzichtbaar over de tekst: zo opent de kiezer van iOS en bepaalt iOS niet de breedte */
 const shown = e => e.tagName === 'SELECT' ? e.selectedOptions[0]?.text : !e.value ? e.dataset.leeg : e.type === 'date' ? `${D(e.value).getDate()} ${MN[D(e.value).getMonth()]} ${e.value.slice(0, 4)}` : e.value;
-const pill = (id, type, v, name, leeg) => `<span class="pl"><span aria-hidden="true"></span><input type="${type}" id="${id}" value="${esc(v || '')}" aria-label="${name}" data-leeg="${leeg}"></span>`;
-const selRow = (name, id, opts) => `<label class="fr"><span>${name}</span><span class="pl sl"><span aria-hidden="true"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg><select id="${id}">${opts}</select></span></label>`;
+const pill = (id, type, v, name, leeg) => `<span class="pil"><span aria-hidden="true"></span><input type="${type}" id="${id}" value="${esc(v || '')}" aria-label="${name}" data-leeg="${leeg}"></span>`;
+const selRow = (name, id, opts) => `<label class="fr"><span>${name}</span><span class="pil kzl"><span aria-hidden="true"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg><select id="${id}">${opts}</select></span></label>`;
 const repTxt = () => ed.rep?.length ? [...ed.rep].sort().map(n => DN[n - 1]).join(', ') : 'Nooit';
 function syncDlg() {
   if (!$('#dlg').classList.contains('cal')) return;
-  for (const e of document.querySelectorAll('#dlg .pl>input,#dlg .pl>select')) e.parentNode.firstChild.textContent = shown(e) || '';
+  for (const e of document.querySelectorAll('#dlg .pil>input,#dlg .pil>select')) e.parentNode.firstChild.textContent = shown(e) || '';
   if ($('#e_rv')) $('#e_rv').textContent = repTxt();
   if (!$('#e_a')) return; const all = $('#e_a').checked, a = $('#e_m').value, z = $('#e_z').value, d = ($('#e_d') || $('#v_d')).value;
   $('#e_m').parentNode.hidden = $('#e_zr').hidden = all; $('#e_zd').textContent = a && z && z <= a && d ? nice(add(d, 1)) : '';
 }
 const wanneer = (dId, d, a, b) => { ed.v0 = a || ''; ed.t0 = b || ''; ed.vl = a || ''; return `<div class="grp"><label class="fr"><span>Hele dag</span><input type="checkbox" role="switch" class="swi" id="e_a" ${a ? '' : 'checked'}></label><div class="fr"><span>Begint</span><span class="wnn">${pill(dId, 'date', d, 'Begint, datum', 'Geen datum')}${pill('e_m', 'time', a, 'Begint, tijd', 'Tijd')}</span></div><div class="fr" id="e_zr"><span>Eindigt</span><span class="wnn"><span class="mut" id="e_zd"></span>${pill('e_z', 'time', b, 'Eindigt, tijd', 'Geen')}</span></div></div><p class="thint" id="e_h" role="status"></p>`; };
-const kop = (t, a) => `<header class="dh"><button class="ib" type="button" data-a="close" aria-label="Annuleer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2>${t}</h2>${a ? `<button class="ib ok2" type="button" id="e_ok" data-a="${a}" aria-label="Bewaar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></button>` : '<span></span>'}</header>`;
+const kop = (t, a) => `<header class="kph"><button class="ib" type="button" data-a="close" aria-label="Annuleer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2>${t}</h2>${a ? `<button class="ib ok2" type="button" id="e_ok" data-a="${a}" aria-label="Bewaar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg></button>` : '<span></span>'}</header>`;
 const totOk = () => { const a = $('#e_m').value, b = $('#e_z').value; if (!b || a === ed.v0 && b === ed.t0 || a && span(a, b)) return true; $('#e_h').textContent = a ? 'De eindtijd moet na de begintijd liggen, met hooguit twaalf uur ertussen.' : 'Kies ook een begintijd.'; $('#e_h').classList.add('cerr'); $(a ? '#e_z' : '#e_m').focus(); return false; };
 function openItem(id, d, p) {
   const x = id ? S.items[id] : { t: '', d, tm: null, rep: null, p }; if (!x) return;
@@ -716,7 +717,7 @@ document.addEventListener('change', ev => {
   else { const n = clock((new Date().getHours() + 1) % 24 * 60); [a.value, z.value] = ed.tw?.[0] ? ed.tw : [n, ed.ev || $('#e_c')?.value ? clock(mins(n) + 60) : '']; ed.vl = a.value; }
 });
 for (const k of ['change', 'input']) document.addEventListener(k, ev => { if ($('#dlg').contains(ev.target)) syncDlg(); });
-$('#dlg').addEventListener('click', ev => { if (ev.target.matches('.pl>input') && matchMedia('(hover:hover)').matches) try { ev.target.showPicker(); } catch {} });
+$('#dlg').addEventListener('click', ev => { if (ev.target.matches('.pil>input') && matchMedia('(hover:hover)').matches) try { ev.target.showPicker(); } catch {} });
 document.addEventListener('input', ev => {
   const e = ev.target;
   if (e.dataset.w) { const w = {}; WH.forEach((k, i) => { w[k] = +$('#w' + i).value; $('#o' + i).textContent = w[k]; $('#w' + i).style.setProperty('--v', (w[k] - 1) / 9 * 100); }); $('#rd').innerHTML = radar(Object.values(w)); $('#wl').textContent = 'Laagste: ' + WH[Object.values(w).indexOf(Math.min(...Object.values(w)))]; }
