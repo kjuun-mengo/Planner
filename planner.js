@@ -214,13 +214,14 @@ const foldB = (k, txt) => `<button class="fold" id="fo_${k}" data-a="fold" data-
 let pan = null;
 const seenB = (() => { try { return JSON.parse(localStorage.seen || '{}'); } catch { return {}; } })();
 function openPan(k) {
+  if (pan && pan !== k) ruimA();
   pan = k; if (S.meta[k]?.at) { seenB[k] = S.meta[k].at; try { localStorage.seen = JSON.stringify(seenB); } catch {} }
   if (k) queueMicrotask(() => { if (!Motion.off) Motion.reveal('pan', () => $('#pan')); });
 }
 const showPan = k => { if (k === 'dump') return look('#dump'); openPan(k); draw(true); look('#pan'); };
 /* dot: true = nieuw, getal = zoveel wacht er op jou */
 const tile = (k, t, s, dot, af) => `<button class="tl${af ? ' kl' : ''}" id="tl_${k}" data-a="pan" data-k="${k}" aria-expanded="${pan === k}"><b>${t}</b><small>${s}</small>${dot > 0 && dot !== true ? `<i class="bdg" aria-label="${dot} open">${dot}</i>` : dot ? '<i class="nw" title="Nieuw"></i>' : ''}</button>`;
-const strip = (l, body) => { const i = l.findIndex(x => x[0] === pan); return !l.length ? '' : `<div class="strip${i < 0 ? '' : ' pon'}"><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${i < 0 ? '' : `<section class="pan${i ? '' : ' f'}${i === l.length - 1 ? ' l' : ''}${pan === 'night' || pan === 'eve' ? ' gl' : ''}" id="pan" aria-label="${l[i][1]}"><div class="pni">${body()}</div><button class="pnx" id="pnx" data-a="pan" data-k="${pan}"><span>${l[i][1]} sluiten</span>${CHEV}</button></section>`}</div>`; };
+const strip = (l, body) => { const i = l.findIndex(x => x[0] === pan); return !l.length ? '' : `<div class="strip${i < 0 ? '' : ' pon'}"><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${i < 0 ? '' : `<section class="pan${pan === 'night' || pan === 'eve' ? ' gl' : ''}" id="pan" aria-label="${l[i][1]}"><div class="pni">${body()}</div><button class="pnx" id="pnx" data-a="pan" data-k="${pan}"><span>${l[i][1]} sluiten</span>${CHEV}</button></section>`}</div>`; };
 /* wat je vandaag hebt ingezonden blijft staan, met de plek waar het terechtkwam */
 const plek = i => i.rep ? 'elke ' + i.rep.map(n => DN[n - 1]).join(', ') + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : i.d ? nice(i.d) + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : 'zonder datum';
 const sent = () => all().filter(i => !i.id.startsWith('p_') && i.c && iso(new Date(i.c)) === today()).sort((a, b) => b.c - a.c);
@@ -248,7 +249,7 @@ const straks = id => { const x = S.items[id]; return !!x && (!!x.done || !x.rep 
 const goL = n => (n => [n?.start?.t && { ...n.start, key: n.d + '|start' }, ...arr(n?.ask).map(i => { const a = ansOf(i); return a?.ok && a.doe && { t: a.doe, s: a.ds, u: a.du, ...(a.di ? { id: a.di } : {}), key: n.d + '|' + (i.k || i.t) }; })].filter(Boolean))(n).filter(i => !straks(i.id) && !S.meta.gd?.[i.key]);
 const isGd = i => i.id && S.items[i.id] ? !!S.items[i.id].done : !!S.meta.gd?.[i.key];
 const nightN = n => openQ(n?.ask) + goL(n).filter(i => !isGd(i)).length;
-const goBody = n => ngr('Begin hier', 'go', goL(n).map((i, k) => { const g = isGd(i); return `<li${g ? '' : ' class="opn"'}><div><p class="nt1">${g ? `<s>${esc(i.t)}</s>` : esc(i.t)}</p>${i.s && !g ? `<p class="mut">${esc(i.s)}</p>` : ''}</div><div class="gor">${i.id && S.items[i.id] && !g ? `<button class="btn" data-a="edit" data-id="${esc(i.id)}" data-d="${esc(S.items[i.id].d || '')}" aria-label="Bekijk taak">${ico('ga')}</button>` : safe(i.u) && !g ? `<a class="btn" href="${esc(safe(i.u))}" target="_blank" rel="noopener" aria-label="Openen">${ico('uit')}</a>` : ''}<button class="btn ibt${g ? '' : ' p'}" id="gd${k}" data-a="gd" data-n="${k}" aria-pressed="${g}" aria-label="${g ? 'Toch niet gedaan' : 'Gedaan'}">${ico(g ? 'terug' : 'klaar')}</button></div></li>`; }));
+const goBody = n => ngr('Begin hier', 'go', goL(n).map((i, k) => { const g = isGd(i); return g ? '' : `<li${g ? '' : ' class="opn"'}><div><p class="nt1">${g ? `<s>${esc(i.t)}</s>` : esc(i.t)}</p>${i.s && !g ? `<p class="mut">${esc(i.s)}</p>` : ''}</div><div class="gor">${i.id && S.items[i.id] && !g ? `<button class="btn" data-a="edit" data-id="${esc(i.id)}" data-d="${esc(S.items[i.id].d || '')}" aria-label="Bekijk taak">${ico('ga')}</button>` : safe(i.u) && !g ? `<a class="btn" href="${esc(safe(i.u))}" target="_blank" rel="noopener" aria-label="Openen">${ico('uit')}</a>` : ''}<button class="btn ibt${g ? '' : ' p'}" id="gd${k}" data-a="gd" data-n="${k}" aria-pressed="${g}" aria-label="${g ? 'Toch niet gedaan' : 'Gedaan'}">${ico(g ? 'terug' : 'klaar')}</button></div></li>`; }).filter(Boolean));
 /* nieuws: ongelezen per bericht, op dit toestel */
 let rdN = (() => { try { return JSON.parse(localStorage.nread || '[]'); } catch { return []; } })();
 const nkey = i => (S.meta.news?.at || '') + '|' + (i.u || i.t), unread = () => arr(S.meta.news?.items).filter(i => !rdN.includes(nkey(i)));
@@ -258,24 +259,28 @@ const bl = (h, k, l) => ngr(h, k, l.map((i, n) => {
 }));
 /* vragen van Claude: ja, nee of een eigen antwoord; de uurlijkse ronde (:22, 6 tot en met 22 uur) verwerkt het */
 const ansOf = i => (S.meta.ans || {})[i.k || i.t];
+/* een verwerkt antwoord lees je een keer: na het sluiten van het blok is het weg */
+let wegA = (() => { try { return JSON.parse(localStorage.aweg || '[]'); } catch { return []; } })();
+const aK = i => (i.k || i.t) + '|' + ansOf(i)?.at, isWeg = i => !!ansOf(i)?.ok && wegA.includes(aK(i)), nieuwA = l => arr(l).filter(i => ansOf(i)?.ok && !isWeg(i)).length;
+const ruimA = () => { const l = [...arr(S.meta.night?.ask), ...arr(S.meta.eve?.ask)]; wegA = l.filter(i => ansOf(i)?.ok && (isWeg(i) || arr(S.meta[pan]?.ask).includes(i))).map(aK); try { localStorage.aweg = JSON.stringify(wegA); } catch {} };
 const openQ = l => arr(l).filter(i => !ansOf(i)).length;
 /* Claude let op nieuwe vragen; lukt dat niet, dan is de uurlijkse ronde het vangnet */
 const antwAt = at => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return Date.now() - at < 10 * 6e4 && m >= 390 && m < 1370 ? 'meestal binnen een paar minuten' : rondeAt(); };
 function rondeAt(at) { const n = at ? new Date(at) : new Date(), h = n.getHours() + (n.getMinutes() >= 20 ? 1 : 0); return h > 22 ? 'morgen rond 6.25 uur' : `rond ${Math.max(6, h)}.25 uur`; }
 function askL(l, w) {
-  return ngr('Vraag aan jou', 'ask', arr(l).map((i, n) => {
+  return ngr('Vraag aan jou', 'ask', arr(l).map((i, n) => { if (isWeg(i)) return '';
     const a = ansOf(i), id = `${w}${n}`, at = `data-w="${w}" data-n="${n}"`, o = openB.ans === id;
     const uit = [i.ja && `<b>Ja:</b> ${esc(i.ja)}`, i.nee && `<b>Nee:</b> ${esc(i.nee)}`].filter(Boolean).map(x => `<p class="mut">${x}</p>`).join('');
     return `<li${a ? '' : ' class="opn"'}><div><p class="nt1">${esc(i.t)}</p>${i.s && !a ? `<p class="mut">${esc(i.s)}</p>` : ''}${a ? '' : uit}</div>${lnk(i.u, 'Openen')}${a && !o
       ? `<div class="aw">${a.a === 'anders' ? `<p class="said">${esc(a.x)}</p>` : ''}<div class="row sp"><span class="ok">${TICK}${{ ja: 'Ja, ', nee: 'Nee, ' }[a.a] || ''}${a.a === 'anders' ? (a.ok ? 'Verwerkt' : 'Verstuurd') : a.ok ? 'verwerkt' : 'verstuurd'}${a.ok ? '' : ` om ${hm(a.at)}`}</span>${a.ok ? '' : `<button class="btn ibt" id="aw${id}" data-a="answ" ${at} aria-label="Wijzig antwoord">${ico('pen')}</button>`}</div><p class="mut">${a.ok ? esc(a.r || '') : `Claude verwerkt dit ${antwAt(a.at)}.`}</p></div>`
       : `<div class="aw"><div class="seg3">${[['ja', 'Ja', 'klaar'], ['nee', 'Nee', 'sluit'], ['anders', 'Anders', 'pen']].map(([k, t, ic]) => `<button class="btn wi${k === 'ja' && !o ? ' p' : ''}" id="a${k}${id}" data-a="ans" data-v="${k}" ${at}${k === 'anders' ? ` aria-expanded="${o}"` : ''}>${ico(ic)}${t}</button>`).join('')}</div>${o ? `<textarea id="antx" rows="2" aria-label="Jouw antwoord" placeholder="Wat wil je dat ik doe?">${esc(F.antx ?? '')}</textarea><div class="row"><button class="btn p ibt rs" id="ansb" data-a="ans" data-v="x" ${at} aria-label="Verstuur">${ico('stuur')}</button></div>` : ''}</div>`}</li>`;
-  }));
+  }).filter(Boolean));
 }
 function eveBody(e) {
   const a = arr(e.acts), op = a.filter(i => !straks(i.id)).length;
   return `${e.t ? `<p>${esc(e.t)}</p>` : ''}${askL(e.ask, 'eve')}${op ? `<ul class="bl">${a.map((i, k) => { const it = S.items[i.id]; return straks(i.id) ? '' : `<li><div><p>${it?.done ? '<s>' + esc(i.t) + '</s>' : esc(i.t)}</p><p class="mut">${[i.from && 'uit ' + esc(i.from), i.m && esc(i.m) + ' min', i.by && 'uiterlijk ' + nice(i.by), i.s && esc(i.s)].filter(Boolean).join(', ')}</p></div><div class="row">${it ? `<button class="btn ibt" data-a="edit" data-id="${esc(i.id)}" data-d="${esc(it.d || '')}" aria-label="${it.done ? 'Gedaan, bekijk taak' : 'Bekijk taak'}">${ico(it.done ? 'klaar' : 'ga')}</button>` : `<button class="btn wi" data-a="evadd" data-n="${k}">${ico('plan')}Plan in</button>`}${lnk(i.u, 'Openen')}</div></li>`; }).join('')}</ul>` : `<p class="mut">${a.length ? 'Alles is klaar of gepland.' : 'Geen acties nodig.'}</p>`}`;
 }
-const nightBody = n => askL(n.ask, 'night') + goBody(n) + bl('Klaar', 'ok', arr(n.done)) + bl('Niet gelukt', 'no', arr(n.fail));
+const nightBody = n => askL(n.ask, 'night') + goBody(n) + bl('Niet gelukt', 'no', arr(n.fail));
 function newsBody() {
   const l = arr(S.meta.news?.items);
   return l.length ? `<ul class="nws">${l.map((i, k) => { const o = openB['n' + k], v = !rdN.includes(nkey(i)); return `<li${v ? ' class="unr"' : ''}><button data-a="fold" data-k="n${k}" id="nb${k}" aria-expanded="${!!o}"><span>${v ? '<i class="urd" aria-label="Ongelezen"></i>' : ''}${esc(i.t)}</span><small>${[esc(i.b || ''), /^\d{4}-\d\d-\d\d$/.test(i.p || '') && nice(i.p)].filter(Boolean).join(', ')}</small></button>${o ? `<div class="nb"><p>${esc(i.s)}</p>${i.w ? `<p class="mut">${esc(i.w)}</p>` : ''}${lnk(i.u, 'Lees het artikel')}</div>` : ''}</li>`; }).join('')}</ul>${unread().length ? `<div class="row"><button class="btn wi" id="nall" data-a="nall">${ico('klaar')}Alles gelezen</button></div>` : `<p class="ok">${TICK}Alles gelezen</p>`}` : '<p class="mut">Je overzicht verschijnt hier elke ochtend rond 7.00 uur.</p>';
@@ -283,11 +288,11 @@ function newsBody() {
 function outStrip(t, x) {
   /* een tegel staat er alleen als er iets open of nog ongelezen is. Wat je open hebt, blijft staan tot je het sluit */
   const { eve: e0, night: n0, news: w } = S.meta, e = e0?.d === t && e0, n = n0?.d === t && n0, l = [];
-  const a = e ? openQ(e.ask) + arr(e.acts).filter(i => !straks(i.id)).length : 0, v = n ? nightN(n) : 0, d = arr(n?.done).length + arr(n?.fail).length, b = unread().length;
+  const a = e ? openQ(e.ask) + arr(e.acts).filter(i => !straks(i.id)).length : 0, v = n ? nightN(n) : 0, g = nieuwA(n?.ask), f = arr(n?.fail).length, b = unread().length;
   if (a || pan === 'eve') l.push(['eve', 'Te regelen', a ? `${a} open` : e ? 'alles klaar' : 'om 20.00 uur', new Date().getHours() >= 20 ? a : 0, !a]); /* bolletje pas vanaf 20.00 uur, tegelijk met de melding */
-  if (v || d && seenB.night !== n.at || pan === 'night') l.push(['night', 'Vannacht', v ? `${v} open` : d ? `${d} klaar` : 'niets open', v, !v]);
+  if (v || g || f && seenB.night !== n.at || pan === 'night') l.push(['night', 'Vannacht', v ? `${v} open` : g ? `${g} verwerkt` : f ? `${f} niet gelukt` : 'niets open', v, !v]);
   if (b || pan === 'news') l.push(['news', 'Nieuws', b ? `${b} nieuw` : arr(w?.items).length ? 'gelezen' : 'morgen', b, !b]);
-  return strip(l, () => pan === 'eve' ? (e ? eveBody(e) : '<p class="mut">Hier staat elke avond om 20.00 uur wat jij nog moet regelen.</p>') : pan === 'night' ? (n ? nightBody(n) : '<p class="mut">Hier staat elke ochtend wat er vannacht is gedaan.</p>') : newsBody());
+  return strip(l, () => pan === 'eve' ? (e ? eveBody(e) : '<p class="mut">Hier staat elke avond om 20.00 uur wat jij nog moet regelen.</p>') : pan === 'night' ? (n ? nightBody(n) || `<p class="ok">${TICK}Alles is verwerkt</p>` : '<p class="mut">Hier staat elke ochtend wat er vannacht is gedaan.</p>') : newsBody());
 }
 /* agenda van vandaag: wat voorbij of al langer klaar is klapt in, de eerstvolgende licht op */
 function agenda(t) {
@@ -374,7 +379,7 @@ function vWeek() {
   <div class="strips one">${vtog()}<div class="dstr">${ds.map(d => { const n = cnt(d); return `<button data-a="goday" data-d="${d}" class="${d === t ? 'now' : ''}" aria-label="${nice(d)}, ${n} gepland"><small>${DN[dow(d) - 1]}</small><b class="num">${D(d).getDate()}</b><span>${'<i></i>'.repeat(Math.min(4, n))}</span></button>`; }).join('')}</div>
   ${ds[6] >= t && vbOpen(wkM) ? now ? '' : `<div class="row trw"><button class="btn ibt" data-a="wk" data-n="0" aria-label="Naar deze week">${ico('nu')}</button></div>` : `<div class="row sp trw"><span>Training: <b>${tr}</b> gedaan, <b>${pl}</b> gepland, doel <b>${doelWk(wkM)}</b></span>${tr + pl < doelWk(wkM) && ds[6] >= t ? `<button class="btn p wi" id="pt" data-a="plantrain">${ico('plan')}Plan trainingen</button>` : ''}${now ? '' : `<button class="btn ibt" data-a="wk" data-n="0" aria-label="Naar deze week">${ico('nu')}</button>`}</div>`}</div>${vooruit(wkM)}${clashCard()}
   ${past.length ? `<div class="pstf">${foldB('pastw', `${past.length === 1 ? 'Gisteren' : 'Eerder deze week'}${op ? `: nog ${op} open` : ''}`)}</div>` : ''}
-  <div class="wk ${openB.pastw ? 'all' : ''}">${ds.map(d => { const h = dayRows(d); return `<section class="card day ${d === t ? 'now' : d < t && now ? 'past' : ''} ${h ? '' : 'mt'}" id="d_${d}" data-day="${d}"><header><span class="row"><b class="num">${DN[dow(d) - 1]} ${D(d).getDate()}</b><span class="mut">${[d === t && 'vandaag', p.work.includes(dow(d)) && (thuis(d) ? 'thuiswerkdag' : 'werkdag'), isWerk(d) && werkB(d) && (werkB(d).length ? werkB(d).length + (werkB(d).length === 1 ? ' werkafspraak' : ' werkafspraken') : 'geen werkafspraken'), trained().has(d) && 'getraind', !h && 'niets gepland'].filter(Boolean).join(', ')}</span></span><button class="ib" data-a="new" data-d="${d}" aria-label="Toevoegen op ${nice(d)}">${IC.add}</button></header><ul>${h}</ul></section>`; }).join('')}</div>${calLine()}${foldB('hulp', 'Kleuren en verplaatsen')}${openB.hulp ? `<div class="hlp">${legend()}<p class="mut">Tik op een afspraak om hem te verplaatsen. Een taak kun je naar een andere dag slepen: op je telefoon eerst even vasthouden.</p></div>` : ''}`;
+  <div class="wk ${openB.pastw ? 'all' : ''}">${ds.map(d => { const h = dayRows(d); return `<section class="card day ${d === t ? 'now' : d < t && now ? 'past' : ''} ${h ? '' : 'mt'}" id="d_${d}" data-day="${d}"><header><span class="row"><b class="num">${DN[dow(d) - 1]} ${D(d).getDate()}</b><span class="mut">${[d === t && 'vandaag', p.work.includes(dow(d)) && (thuis(d) ? 'thuiswerkdag' : 'werkdag'), isWerk(d) && ruimte(d) && 'ruimte ' + { o: 'in de ochtend', l: 'rond de lunch', m: 'in de middag' }[wdv(d)], trained().has(d) && 'getraind', !h && 'niets gepland'].filter(Boolean).join(', ')}</span></span><button class="ib" data-a="new" data-d="${d}" aria-label="Toevoegen op ${nice(d)}">${IC.add}</button></header><ul>${h}</ul></section>`; }).join('')}</div>${calLine()}${foldB('hulp', 'Kleuren en verplaatsen')}${openB.hulp ? `<div class="hlp">${legend()}<p class="mut">Tik op een afspraak om hem te verplaatsen. Een taak kun je naar een andere dag slepen: op je telefoon eerst even vasthouden.</p></div>` : ''}`;
 }
 const planned = () => [0,1,2,3,4,5,6].map(i => add(wkM, i)).filter(d => d >= today() && !trained().has(d) && (itemsOn(d).some(x => x.k === 'train' && !isDone(x, d)) || evsOn(d).some(e => e.c === 'sporten' && (e.tm || /sport|gym|train|fitness|hardlo|kracht/i.test(e.t)))));
 
@@ -811,21 +816,22 @@ const TRAVEL = 30; // reistijd bij een locatie
 const FEEST = new Set(['2026-12-25', '2026-12-26', '2027-01-01', '2027-03-29', '2027-04-27', '2027-05-06', '2027-05-17', '2027-12-25', '2027-12-26']);
 /* vrij alleen op een feestdag of als het in de eigen agenda staat; 'Vrij' in Love kan ook van de ander zijn */
 const isOff = d => FEEST.has(d) || evsOn(d).some(e => e.c === 'koen' && (!e.tm || e.cont) && /^(vrij|verlof|vakantie|feestdag)\b(?! houden)/i.test(e.t.trim()));
-const occ = (d, not) => [...evsOn(d).filter(e => e.tm && e.i !== not).map(e => ({ k: 'ev', id: e.i, x: e, t: e.t, s: mins(e.tm), z: e.dl > d ? 1440 : mins(e.tm) + (e.len || 60), loc: e.loc || '' })), ...arr(werkB(d)).map(([s, z], n) => ({ k: 'w', id: 'w' + d + n, x: {}, t: 'Werkafspraak', s, z, loc: '' })), ...itemsOn(d).filter(i => i.tm && !isDone(i, d) && i.id !== not).map(i => ({ k: 'it', id: i.id, x: i, t: i.t, s: mins(i.tm), z: mins(i.tm) + tlen(i), loc: '' }))].sort((a, b) => a.s - b.s);
-/* werktijd. profile.wt = {v: vanaf, s, z, th: thuiswerkdagen}. meta.wd = {dag: {k: 0 of 1 werkafspraak, s, z}}: vult Koen zelf in, geen koppeling met de werkagenda.
-   Kleine taken (hooguit 30 minuten, twee per dag) mogen in werktijd als er die dag hooguit één werkafspraak is, met een halfuur ruimte eromheen. Is de dag niet ingevuld, dan blijft werktijd vrij van taken */
-const KLEIN = 30, RUIM = 30, WT = () => P().wt || {}, wt = d => { const w = WT(); return w.s && w.z && d >= (w.v || '') ? [mins(w.s), mins(w.z)] : [540, 1050]; };
+const occ = (d, not) => [...evsOn(d).filter(e => e.tm && e.i !== not).map(e => ({ k: 'ev', id: e.i, x: e, t: e.t, s: mins(e.tm), z: e.dl > d ? 1440 : mins(e.tm) + (e.len || 60), loc: e.loc || '' })), ...itemsOn(d).filter(i => i.tm && !isDone(i, d) && i.id !== not).map(i => ({ k: 'it', id: i.id, x: i, t: i.t, s: mins(i.tm), z: mins(i.tm) + tlen(i), loc: '' }))].sort((a, b) => a.s - b.s);
+/* werktijd. profile.wt = {v: vanaf, s, z, th: thuiswerkdagen}. meta.wd = {dag: 'n' | 'o' | 'l' | 'm'}: is er ruimte voor taken, en zo ja in welk dagdeel (ochtend, lunch, middag).
+   Koen vult dat zelf in; zijn werkafspraken worden nergens gevraagd of bewaard. Kleine taken (hooguit 30 minuten, twee per dag) mogen dan in dat dagdeel. Niet ingevuld of nee: werktijd blijft vrij van taken */
+const KLEIN = 30, WT = () => P().wt || {}, wt = d => { const w = WT(); return w.s && w.z && d >= (w.v || '') ? [mins(w.s), mins(w.z)] : [540, 1050]; };
 const isWerk = d => P().work.includes(dow(d)) && !isOff(d), thuis = d => isWerk(d) && d >= (WT().v || '9') && arr(WT().th).includes(dow(d));
-const werkB = d => { const w = (S.meta.wd || {})[d]; return !w ? null : w.k === 0 ? [] : w.k === 1 && w.s && w.z > w.s ? [[mins(w.s), mins(w.z)]] : null; };
+const DDL = { o: 'Ochtend', l: 'Lunch', m: 'Middag' }, wdv = d => (S.meta.wd || {})[d];
+const ruimte = d => { const k = wdv(d), [a, z] = wt(d); return { o: [a, 720], l: [720, 810], m: [810, z] }[k] || null; };
 /* rustige werkdagen: Koen vult zelf in, op volgorde van de week. Niet ingevuld = geen taken onder werktijd */
 const wdDagen = m => reeks(m, add(m, 6)).filter(d => d >= today() && d >= (WT().v || '9') && isWerk(d));
-const wdLijst = m => `<ul class="wdl">${wdDagen(m).map(d => { const w = (S.meta.wd || {})[d], een = w?.k === 1, k = d.replace(/-/g, '');
-  return `<li><div><b>${DN[dow(d) - 1]} ${D(d).getDate()}</b>${thuis(d) ? '<small>thuis</small>' : ''}</div><div class="seg vt" role="group" aria-label="Werkafspraken op ${nice(d)}">${[[0, 'Geen'], [1, 'Eén']].map(([n, t]) => `<button id="wd${n}${k}" data-a="wdk" data-d="${d}" data-v="${n}" aria-pressed="${w?.k === n}">${t}</button>`).join('')}</div>${een ? `<div class="wdt"><label>Van<input type="time" id="wds${k}" data-wd="${d}" data-f="s" value="${esc(w.s || '')}"></label><label>Tot<input type="time" id="wdz${k}" data-wd="${d}" data-f="z" value="${esc(w.z || '')}"></label><p class="mut" id="wdt${k}">${wdTip(d)}</p></div>` : ''}</li>`; }).join('')}</ul><p class="mut">Alleen op ingevulde dagen plan ik kleine taken onder werktijd. Twee of meer afspraken? Laat de dag dan leeg.</p>`;
-const wdTip = d => { const w = (S.meta.wd || {})[d] || {}; return werkB(d) ? '' : w.s && w.z ? 'De eindtijd moet na de begintijd liggen.' : 'Vul de tijden in, dan telt deze dag mee.'; };
+const wdLijst = m => { const sg = (d, l, n) => `<div class="seg vt" style="--n:${l.length}" role="group" aria-label="${n}, ${nice(d)}">${l.map(([v, t, on]) => `<button id="wd${v}${l.length}${d.replace(/-/g, '')}" data-a="wdk" data-d="${d}" data-v="${v}" aria-pressed="${on}">${t}</button>`).join('')}</div>`;
+  return `<ul class="wdl">${wdDagen(m).map(d => { const w = wdv(d), ja = !!DDL[w];
+    return `<li><div><b>${DN[dow(d) - 1]} ${D(d).getDate()}</b>${thuis(d) ? '<small>thuis</small>' : ''}</div>${sg(d, [['n', 'Nee', w === 'n'], [ja ? w : 'l', 'Ja', ja]], 'Ruimte voor taken')}${ja ? sg(d, Object.entries(DDL).map(([k, t]) => [k, t, k === w]), 'Wanneer') : ''}</li>`; }).join('')}</ul><p class="mut">Bij ja plan ik hooguit twee korte taken in dat dagdeel, van maximaal 30 minuten.</p>`; };
 function werkVrij(d, m, len, klein, B) {
   if (!isWerk(d)) return true; const [a, z] = wt(d); if (m >= z || m + len <= a) return true;
-  const b = werkB(d); if (!klein || len > KLEIN || !b || d < (WT().v || '9') || b.length > 1 || m < a || m + len > z) return false;
-  return b.every(([p, q]) => m >= q + RUIM || m + len + RUIM <= p) && B.filter(x => x.k !== 'ev' && x.k !== 'w' && x.s < z && x.z > a).length < 2;
+  const r = ruimte(d); if (!klein || len > KLEIN || !r || d < (WT().v || '9') || m < r[0] || m + len > r[1]) return false;
+  return B.filter(x => x.k !== 'ev' && x.s < z && x.z > a).length < 2;
 }
 const gapFor = (a, b) => (a.loc || b.loc) && a.loc !== b.loc ? TRAVEL : 0;
 function freeSlot(from, len, pref, not, days = 10, loc = '', klein = false) {
@@ -879,7 +885,7 @@ function vooruit(m) {
   const deel = (h, r, b) => `<div class="vbd"><h3>${h}${r ? `<span>${r}</span>` : ''}</h3>${b}</div>`;
   const tr = pl.flatMap(d => [...itemsOn(d).filter(x => x.k === 'train' && !isDone(x, d)).map(x => `<button class="btn" data-a="edit" data-id="${esc(x.id)}" data-d="${d}">${DN[dow(d) - 1]} ${D(d).getDate()}${x.tm ? ', ' + esc(x.tm) : ''}</button>`)]);
   return `<section class="card vrb" id="vb">${kop}<p class="mut">${cnt(af, 'afspraak', 'afspraken')} en ${cnt(ta, 'taak', 'taken')}${dr[1] ? `, drukste dag is ${nice(dr[0])}` : ''}.</p>
-  ${wd.length ? deel('Werkafspraken', `${wd.filter(werkB).length} van ${wd.length} ingevuld`, wdLijst(m)) : ''}
+  ${wd.length ? deel('Ruimte voor taken?', `${wd.filter(wdv).length} van ${wd.length} ingevuld`, wdLijst(m)) : ''}
   ${deel('Trainingen', `${trainWk(m) + pl.length} van ${doelWk(m)}`, `${tr.length ? `<div class="row vbt">${tr.join('')}</div>` : ''}${nog ? `<button class="btn p wi" id="pt" data-a="plantrain">${ico('plan')}Plan ${cnt(nog, 'training', 'trainingen')}</button>` : `<p class="ok">${TICK}Alles gepland</p>`}`)}
   ${deel('Taken zonder tijd', l.length ? String(l.length) : '', l.length ? `<ul>${(openB.vbl ? l : l.slice(0, 4)).map(hpRij).join('')}</ul>${l.length > 4 ? foldB('vbl', openB.vbl ? 'Toon minder' : `Toon nog ${l.length - 4}`) : ''}` : `<p class="ok">${TICK}Alles heeft een tijd</p>`)}
   ${tk ? isDone(tk.x, tk.d) ? `<p class="ok">${TICK}Week voorbereid</p>` : `<button class="btn p wi" id="vbk" data-a="vbk">${ico('klaar')}Week voorbereid</button>` : ''}</section>`;
@@ -1045,7 +1051,7 @@ const A = {
   pdel: () => { const id = ed.pid, old = S.projects[id]; if (old.top && subsV(id).length) { $('#j_f').textContent = 'Verplaats of verwijder eerst de subprojecten.'; return false; } $('#dlg').close(); put('projects', id, null); toast('Project verwijderd. De stappen blijven in je planner staan.', () => put('projects', id, old)); },
   settings: () => { openSettings(); return false; }, close: () => { $('#dlg').close(); return false; },
   wk: b => { wkM = +b.n ? add(wkM, +b.n) : mon(today()); }, rv: b => { if (rvV === 'week') { rvM = +b.n ? add(rvM, b.n * 7) : mon(today()); leegF(); } else if (rvV === 'maand') rvA = +b.n ? mPlus(rvA, +b.n) : today().slice(0, 7); else rvJ += +b.n; rvB = null; },
-  wdk: b => { const o = S.meta.wd || {}, w = o[b.d], n = Object.fromEntries(Object.entries(o).filter(([d]) => d >= add(today(), -7) && d !== b.d)); if (w?.k !== +b.v) n[b.d] = { ...w, k: +b.v }; put('meta', 'wd', n); },
+  wdk: b => { const n = Object.fromEntries(Object.entries(S.meta.wd || {}).filter(([d]) => d >= add(today(), -7) && d !== b.d)); if (wdv(b.d) !== b.v) n[b.d] = b.v; put('meta', 'wd', n); },
   tvk: b => { tvK = tvK === b.k ? null : b.k; openB.tvm = false; },
   smr: b => { smR = smR === b.k ? null : b.k; }, smv: b => { smV = b.v; smR = null; },
   rvv: b => { rvV = b.v; rvB = null; smR = null; }, rvk: b => { rvK = b.k; }, rvb: b => { rvB = +b.n; },
@@ -1147,9 +1153,6 @@ document.addEventListener('input', ev => {
   if (e.dataset.w) { e.dataset.z = 1; e.classList.remove('nz'); $('#o' + e.dataset.w).textContent = e.value; e.style.setProperty('--v', (e.value - 1) / 9 * 100); const v = wVol(wLees()); $('#rd').innerHTML = radar(v); $('#wl').textContent = wlT(v); }
   else if ($('#app').contains(e) && e.id) F[e.id] = e.value;
 });
-/* tijdens het draaien aan de tijd niets opnieuw tekenen, anders klapt de tijdkiezer dicht */
-document.addEventListener('change', ev => { const e = ev.target, d = e.dataset.wd; if (!d) return; const o = S.meta.wd || {}; put('meta', 'wd', { ...o, [d]: { ...o[d], k: 1, [e.dataset.f]: e.value } }); const h = e.closest('.wdt').querySelector('.mut'); if (h) h.textContent = wdTip(d); });
-document.addEventListener('focusout', ev => { if (ev.target.dataset?.wd && !ev.relatedTarget?.dataset?.wd && !$('#dlg').open) setTimeout(() => { if (!document.activeElement?.dataset?.wd) draw(true); }, 50); });
 document.addEventListener('change', ev => { if (ev.target.dataset.w) { const w = wLees(); put('meta', 'wheel', w); put('meta', 'whl', { ...(S.meta.whl || {}), [today().slice(0, 7)]: w }); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ['e_t', 'v_t'].includes(ev.target.id)) { ev.preventDefault(); $('#e_ok').click(); } });
 document.addEventListener('pointerdown', e => { if (e.target.matches?.('input[type=range]')) schuif = true; }, true);
