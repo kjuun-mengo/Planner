@@ -571,6 +571,7 @@ function syncDlg() {
   if (!$('#dlg').classList.contains('cal')) return;
   for (const e of document.querySelectorAll('#dlg .pil>input,#dlg .pil>select')) e.parentNode.firstChild.textContent = shown(e) || '';
   if ($('#e_rv')) $('#e_rv').textContent = repTxt();
+  if ($('#e_xt')) { const c = !!$('#e_c')?.value, was = $('#e_xt').hidden; $('#e_xt').hidden = c; $('#e_xh').hidden = !c; $('#e_sp').classList.toggle('rep', !!ed.rep.length); if (was && !c) srFit(); }
   if (!$('#e_a')) return; const all = $('#e_a').checked, a = $('#e_m').value, z = $('#e_z').value, d = ($('#e_d') || $('#v_d')).value;
   $('#e_m').parentNode.hidden = $('#e_zr').hidden = all; $('#e_zd').textContent = a && z && z <= a && d ? nice(add(d, 1)) : '';
 }
@@ -589,26 +590,45 @@ function taakB() {
     ${h?.ok && h.r && !af ? `<div class="grp antw">${blok('Antwoord op je vraag', h.r)}</div>` : ''}
     ${x.why ? `<div class="grp">${blok('Waarom', x.why)}</div>` : ''}
     ${sp.length ? `<div class="grp stps"><p class="tkh"><span>Stappen</span>${x.rep ? '' : `<span class="mut">${sp.filter(s => s.ok).length} van ${sp.length}</span>`}</p>${sp.map((s, n) => `<div class="tks${s.ok ? ' af' : ''}">${x.rep ? `<p>${n + 1}. ${esc(s.t)}</p>` : `<button type="button" id="sp${n}" data-a="stap" data-n="${n}" role="checkbox" aria-checked="${!!s.ok}"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7.500-9"/></svg></i><span>${esc(s.t)}</span></button>`}${stapU(s, x) && !s.ok ? `<a class="btn t" href="${esc(stapU(s, x))}" target="_blank" rel="noopener">${safe(s.u) ? 'Openen' : 'Open chat'}</a>` : ''}</div>`).join('')}</div>` : ''}
-    ${x.kl || x.n ? `<div class="grp">${blok('Klaar als', x.kl)}${blok(x.why || x.kl ? 'Goed om te weten' : 'Notities', x.n)}</div>` : ''}
+    ${x.kl || x.n ? `<div class="grp">${blok('Klaar als', x.kl)}${blok('Omschrijving', x.n)}</div>` : ''}
     ${af ? '' : `<div class="grp">${h && !h.ok ? `<div class="nt"><span class="ok">${TICK}Vraag verstuurd</span><p class="mut">${h.x ? esc(h.x) + '<br>' : ''}Je antwoord komt ${antwAt(h.at)} in dit scherm. Je krijgt ook een melding.</p></div>` : openB.hulpt ? `<div class="nt tkq"><label for="hlpt">Wat is onduidelijk? Leeg laten mag.</label><textarea id="hlpt" rows="2"></textarea><button class="btn" type="button" id="hlpb" data-a="hulpt" data-v="1">Verstuur</button></div>` : `<button class="fr" type="button" id="hlpo" data-a="hulpt"><span>Ik snap dit niet</span><span class="mut">${h?.ok ? 'stel nog een vraag' : 'stel een vraag'}</span></button>`}</div>`}
     <div class="tkv"><button class="btn${af ? '' : ' p'}" type="button" id="tk_g" data-a="tkg">${af ? 'Toch niet klaar' : 'Gedaan'}</button>${af ? '' : x.rep ? (d ? '<button class="btn" type="button" data-a="skip">Sla over</button>' : '') : `<button class="btn" type="button" id="tk_m" data-a="tkm">${later ? 'Dag later' : 'Morgen'}</button>`}${TABS.includes(x.go) && !af ? '<button class="btn" type="button" id="tk_go" data-a="tkgo">Openen</button>' : ''}${u && !af ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">Openen</a>` : ''}</div></form>`;
 }
 const taakV = () => { const d = $('#dlg'), y = d.scrollTop, f = document.activeElement?.id; d.innerHTML = taakB(); d.scrollTop = y; if (f) document.getElementById(f)?.focus({ preventScroll: true }); };
 function openTaak(id, d) { if (!S.items[id]) return; ed = { id, d }; openB.hulpt = false; $('#dlg').innerHTML = taakB(); openDlg(1); }
+/* checklist in het bewerkscherm: elke stap een eigen regel, onderaan staat altijd een lege. data-i wijst naar de oude stap, zodat link en vinkje blijven */
+const stapR = (s, i) => `<div class="sr${s.ok ? ' af' : ''}" data-i="${s.t ? i : ''}"><button type="button" class="srk" data-a="srck" role="checkbox" aria-checked="${!!s.ok}" aria-label="Stap klaar"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7.500-9"/></svg></i></button><textarea class="srt" rows="1" maxlength="300" aria-label="Stap" placeholder="Voeg een stap toe" enterkeyhint="next">${esc(s.t)}</textarea><button type="button" class="srx" data-a="srdel" aria-label="Verwijder stap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>`;
+const srs = () => [...document.querySelectorAll('#e_sp .sr')], srT = e => e.querySelector('.srt');
+const srNa = (e, t) => { const h = document.createElement('div'); h.innerHTML = stapR({ t: '' }); const n = h.firstChild; srT(n).value = t; e.after(n); return n; };
+function srFit() { // hoogte volgt de tekst; precies één lege regel aan het eind, hooguit twaalf stappen
+  const o = $('#e_n'); if (o) { o.style.height = '0'; o.style.height = Math.max(96, o.scrollHeight) + 'px'; }
+  const l = srs(); if (!l.length) return; if (l.length < 12 && srT(l.at(-1)).value.trim()) srNa(l.at(-1), '');
+  for (const e of srs()) { const a = srT(e); a.style.height = '0'; a.style.height = Math.max(48, a.scrollHeight) + 'px'; e.classList.toggle('leeg', !a.value.trim()); }
+}
+document.addEventListener('input', ev => {
+  const a = ev.target; if (a.id === 'e_n') return srFit(); if (!a.classList?.contains('srt')) return;
+  if (a.value.includes('\n')) { // Enter of een geplakte lijst: elke regel een eigen stap
+    const [t, ...r] = a.value.split('\n'), leeg = !a.value.trim(); a.value = t; let e = a.closest('.sr');
+    if (!leeg) { for (const x of r) if (srs().length < 12) { const v = e.nextElementSibling; e = !x.trim() && v && !srT(v).value.trim() ? v : srNa(e, x.trim()); } srT(e).focus(); }
+  }
+  srFit();
+});
+document.addEventListener('keydown', ev => { const a = ev.target; if (ev.key !== 'Backspace' || !a.classList?.contains('srt') || a.value) return; const e = a.closest('.sr'), v = e.previousElementSibling; if (!v?.classList.contains('sr')) return; ev.preventDefault(); if (e.nextElementSibling) { e.remove(); ed.sr = 1; } const b = srT(v); b.focus(); b.setSelectionRange(b.value.length, b.value.length); srFit(); });
 function openItem(id, d, p) {
   const x = id ? S.items[id] : { t: '', d, tm: null, rep: null, p }; if (!x) return;
-  ed = { id, d, rep: [...(x.rep || [])] };
+  ed = { id, d, rep: [...(x.rep || [])], sp: arr(x.sp) };
   const cal = calW().length && !x.p, pr = projs();
   $('#dlg').innerHTML = `<form method="dialog">${kop(id ? 'Wijzig' : 'Nieuw', 'save')}
     <div class="grp"><input type="text" id="e_t" class="ti" value="${esc(x.t)}" placeholder="Titel" aria-label="Titel" autocomplete="off"></div>
     ${wanneer('e_d', x.d || (x.rep ? d : '') || '', x.tm, x.te)}
     <div class="grp"><details class="rp"><summary class="fr"><span>Herhaal</span><span class="val"><span id="e_rv"></span>${CHEV}</span></summary>${tog(ed.rep, 'rep')}</details></div>
     ${cal || pr.length ? `<div class="grp">${cal ? selRow('Agenda', 'e_c', `<option value="">Planner, als taak</option>${calW().map(([k, c]) => `<option value="${k}" ${!id && k === 'koen' ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}`) : ''}${pr.length ? selRow('Project', 'e_p', prSel(id, x.p, 'Automatisch')) : ''}</div>` : ''}
-    ${x.rep ? '' : `<div class="grp"><label class="nt tkq"><span>Stappen</span><textarea id="e_sp" rows="3" placeholder="Eén stap per regel">${esc(arr(x.sp).map(s => s.t).join('\n'))}</textarea></label></div>`}
+    <div id="e_xt"><div class="grp stps" id="e_sp"><p class="tkh"><span>Stappen</span></p>${[...arr(x.sp), ...(arr(x.sp).length < 12 ? [{ t: '' }] : [])].map(stapR).join('')}</div>
+    <div class="grp"><label class="nt tkq"><span>Omschrijving</span><textarea id="e_n" rows="3" maxlength="2000" placeholder="Extra uitleg">${esc(x.n)}</textarea></label></div></div><p class="thint" id="e_xh" hidden>Stappen en een omschrijving kunnen alleen bij een taak. Kies bij Agenda voor Planner, als taak.</p>
     <div class="grp">${remSel(cal && !id ? null : x.rm === -1 ? null : x.rm ?? 15)}</div>
-    ${x.n || x.by || safe(x.u) ? `<div class="grp">${x.n || x.by ? `<div class="nt"><span>Notities</span><p class="mut">${esc(x.n)}${x.by ? ` ${hard({ by: x.by })}` : ''}</p></div>` : ''}${safe(x.u) ? `<a class="fr" href="${esc(safe(x.u))}" target="_blank" rel="noopener"><span>Link openen</span></a>` : ''}</div>` : ''}
+    ${x.by || safe(x.u) ? `<div class="grp">${x.by ? `<div class="fr"><span>Uiterste datum</span>${hard({ by: x.by })}</div>` : ''}${safe(x.u) ? `<a class="fr" href="${esc(safe(x.u))}" target="_blank" rel="noopener"><span>Link openen</span></a>` : ''}</div>` : ''}
     ${id ? `<div class="grp">${x.rep && d ? `<button class="fr" type="button" data-a="skip">Sla ${nice(d)} over</button>` : ''}<button class="fr" type="button" data-a="del" data-id="${esc(id)}">Verwijder taak</button></div>` : ''}</form>`;
-  openDlg(1); syncDlg();
+  openDlg(1); syncDlg(); srFit();
 }
 function openSettings() {
   const p = P(); ed = { work: [...p.work], td: [...p.trainDays] };
@@ -888,6 +908,8 @@ const A = {
   },
  
   rep: (b, e) => pick(ed.rep, b, e), td: (b, e) => pick(ed.td, b, e), work: (b, e) => pick(ed.work, b, e),
+  srck: (b, e) => { const r = e.closest('.sr'); if (!srT(r).value.trim()) { srT(r).focus(); return false; } e.setAttribute('aria-checked', r.classList.toggle('af')); ed.sr = 1; return false; },
+  srdel: (b, e) => { const r = e.closest('.sr'), v = r.nextElementSibling; r.remove(); ed.sr = 1; srFit(); v?.querySelector('.srk').focus({ preventScroll: true }); return false; },
   save: () => {
     const t = $('#e_t').value.trim(); if (!t) { $('#e_t').focus(); return false; }
     if (!totOk()) return false; const te = $('#e_m').value && $('#e_z').value || null;
@@ -899,7 +921,8 @@ const A = {
     }
     const o = ed.id ? S.items[ed.id] : { c: Date.now() }, d = $('#e_d').value || null, rep = ed.rep.length ? ed.rep.sort() : null, x = { ...o, t, tm: $('#e_m').value || null, rep, d: rep ? null : d }; if ($('#e_p')) { if ($('#e_p').value) x.p = $('#e_p').value; else delete x.p; }
     if (rep) { x.from = o.rep ? o.from : d || today(); x.done = false; }
-    if ($('#e_sp')) { const sp = $('#e_sp').value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 12).map(t => arr(o.sp).find(s => s.t === t) || { t }); if (sp.length && !rep) x.sp = sp; else delete x.sp; }
+    { const sp = srs().map(e => { const { ok, ...s } = ed.sp[e.dataset.i || -1] || {}; return { ...s, t: srT(e).value.trim(), ...(!rep && e.classList.contains('af') ? { ok: true } : {}) }; }).filter(s => s.t).slice(0, 12); if (sp.length) x.sp = sp; else delete x.sp; }
+    { const n = $('#e_n').value.trim(); if (n) x.n = n; else delete x.n; }
     if (te) x.te = te; else delete x.te; if (/\b(sport|gym|train|fitness)/i.test(t)) x.k = 'train'; else delete x.k;
     if ($('#e_al')) { const al = $('#e_al').value; if (al === '15') delete x.rm; else x.rm = al === '' ? -1 : +al; }
     put('items', ed.id || uid(), x); $('#dlg').close(); if (remSoon(x)) remind();
@@ -1148,7 +1171,7 @@ document.addEventListener('pointercancel', () => { if (hp) clearTimeout(hp.t); h
 
 /* vegen, alleen met een vinger. De randen van het scherm blijven van iOS */
 let sw = null;
-const edited = () => [...$('#dlg').querySelectorAll('input,textarea')].some(i => i.value !== i.defaultValue);
+const edited = () => !!ed?.sr || [...$('#dlg').querySelectorAll('input,textarea')].some(i => i.value !== i.defaultValue);
 document.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || !e.isPrimary || !ready || hp || e.clientX < 24 || e.clientX > innerWidth - 24 || e.target.closest('input,textarea,select,nav')) { sw = null; return; } sw = { x: e.clientX, y: e.clientY, t: performance.now() }; });
 document.addEventListener('pointermove', e => {
   if (!sw || !e.isPrimary) return; if (dr?.on) { sw = null; return; } const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
