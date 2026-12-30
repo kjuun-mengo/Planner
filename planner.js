@@ -104,7 +104,7 @@ async function connect() {
       for (const k of [...Object.keys(wait), ...Object.keys(busy)]) { const [cc, i] = k.split('/'); if (cc === c) { if (S[c][i]) next[i] = S[c][i]; else delete next[i]; } }
       S[c] = next; if (c === 'cal' && ready) setTimeout(calClean);
       if (!q.metadata.fromCache) seen.add(c);
-      if (seen.size === Object.keys(S).length && !ready) { clearTimeout(slow); open(); autoHevy(); calClean(); } else draw();
+      if (seen.size === Object.keys(S).length && !ready) { clearTimeout(slow); open(); autoHevy(); calClean(); } else { draw(); if (c === 'items' && $('#dlg').open && $('#tk_g') && !$('#hlpt') && S.items[ed?.id]) taakV(); } // antwoord op een vraag verschijnt in het open taakscherm
     }, () => { clearTimeout(slow); $('#app').inert = true; status('De verbinding met je gegevens is verbroken. Sluit de planner en open hem opnieuw.'); });
   }
 }
@@ -232,13 +232,15 @@ const bl = (h, k, l) => ngr(h, k, l.map((i, n) => {
 /* vragen van Claude: ja, nee of een eigen antwoord; de uurlijkse ronde (:22, 6 tot en met 22 uur) verwerkt het */
 const ansOf = i => (S.meta.ans || {})[i.k || i.t];
 const openQ = l => arr(l).filter(i => !ansOf(i)).length;
+/* Claude let op nieuwe vragen; lukt dat niet, dan is de uurlijkse ronde het vangnet */
+const antwAt = at => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return Date.now() - at < 10 * 6e4 && m >= 390 && m < 1370 ? 'meestal binnen een paar minuten' : rondeAt(); };
 function rondeAt(at) { const n = at ? new Date(at) : new Date(), h = n.getHours() + (n.getMinutes() >= 20 ? 1 : 0); return h > 22 ? 'morgen rond 6.25 uur' : `rond ${Math.max(6, h)}.25 uur`; }
 function askL(l, w) {
   return ngr('Vraag aan jou', 'ask', arr(l).map((i, n) => {
     const a = ansOf(i), id = `${w}${n}`, at = `data-w="${w}" data-n="${n}"`, o = openB.ans === id;
     const uit = [i.ja && `<b>Ja:</b> ${esc(i.ja)}`, i.nee && `<b>Nee:</b> ${esc(i.nee)}`].filter(Boolean).map(x => `<p class="mut">${x}</p>`).join('');
     return `<li${a ? '' : ' class="opn"'}><div><p class="nt1">${esc(i.t)}</p>${i.s && !a ? `<p class="mut">${esc(i.s)}</p>` : ''}${a ? '' : uit}</div>${lnk(i.u, 'Openen')}${a && !o
-      ? `<div class="aw">${a.a === 'anders' ? `<p class="said">${esc(a.x)}</p>` : ''}<div class="row sp"><span class="ok">${TICK}${{ ja: 'Ja, ', nee: 'Nee, ' }[a.a] || ''}${a.a === 'anders' ? (a.ok ? 'Verwerkt' : 'Verstuurd') : a.ok ? 'verwerkt' : 'verstuurd'}${a.ok ? '' : ` om ${hm(a.at)}`}</span>${a.ok ? '' : `<button class="btn t" id="aw${id}" data-a="answ" ${at}>Wijzig</button>`}</div><p class="mut">${a.ok ? esc(a.r || '') : `Claude verwerkt dit ${rondeAt()}.`}</p></div>`
+      ? `<div class="aw">${a.a === 'anders' ? `<p class="said">${esc(a.x)}</p>` : ''}<div class="row sp"><span class="ok">${TICK}${{ ja: 'Ja, ', nee: 'Nee, ' }[a.a] || ''}${a.a === 'anders' ? (a.ok ? 'Verwerkt' : 'Verstuurd') : a.ok ? 'verwerkt' : 'verstuurd'}${a.ok ? '' : ` om ${hm(a.at)}`}</span>${a.ok ? '' : `<button class="btn t" id="aw${id}" data-a="answ" ${at}>Wijzig</button>`}</div><p class="mut">${a.ok ? esc(a.r || '') : `Claude verwerkt dit ${antwAt(a.at)}.`}</p></div>`
       : `<div class="aw"><div class="seg3">${[['ja', 'Ja'], ['nee', 'Nee'], ['anders', 'Anders']].map(([k, t]) => `<button class="btn${k === 'ja' && !o ? ' p' : ''}" id="a${k}${id}" data-a="ans" data-v="${k}" ${at}${k === 'anders' ? ` aria-expanded="${o}"` : ''}>${t}</button>`).join('')}</div>${o ? `<textarea id="antx" rows="2" aria-label="Jouw antwoord" placeholder="Wat wil je dat ik doe?">${esc(F.antx ?? '')}</textarea><div class="row"><button class="btn p" id="ansb" data-a="ans" data-v="x" ${at}>Verstuur</button></div>` : ''}</div>`}</li>`;
   }));
 }
@@ -582,10 +584,11 @@ function taakB() {
   const wie = [x.d ? nice(x.d) : d && nice(d), esc(tms(x)), x.m && esc(x.m) + ' min', x.p && S.projects[x.p] && pnaam(x.p), hard(x)].filter(Boolean).join(', ');
   return `<form method="dialog"><header class="kph kpt"><button class="ib" type="button" data-a="close" aria-label="Sluit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span></span><button class="btn t" type="button" id="tk_w" data-a="tkw">Wijzig</button></header>
     <div class="tkt"><h2>${esc(x.t)}</h2>${wie ? `<p class="mut">${wie}</p>` : ''}${af ? `<p class="ok">${TICK}Gedaan</p>` : ''}</div>
+    ${h?.ok && h.r && !af ? `<div class="grp antw">${blok('Antwoord op je vraag', h.r)}</div>` : ''}
     ${x.why ? `<div class="grp">${blok('Waarom', x.why)}</div>` : ''}
     ${sp.length ? `<div class="grp stps"><p class="tkh"><span>Stappen</span>${x.rep ? '' : `<span class="mut">${sp.filter(s => s.ok).length} van ${sp.length}</span>`}</p>${sp.map((s, n) => `<div class="tks${s.ok ? ' af' : ''}">${x.rep ? `<p>${n + 1}. ${esc(s.t)}</p>` : `<button type="button" id="sp${n}" data-a="stap" data-n="${n}" role="checkbox" aria-checked="${!!s.ok}"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7.500-9"/></svg></i><span>${esc(s.t)}</span></button>`}${safe(s.u) && !s.ok ? `<a class="btn t" href="${esc(safe(s.u))}" target="_blank" rel="noopener">Openen</a>` : ''}</div>`).join('')}</div>` : ''}
     ${x.kl || x.n ? `<div class="grp">${blok('Klaar als', x.kl)}${blok(x.why || x.kl ? 'Goed om te weten' : 'Notities', x.n)}</div>` : ''}
-    ${af ? '' : `<div class="grp">${h && !h.ok ? `<div class="nt"><span class="ok">${TICK}Vraag verstuurd</span><p class="mut">${h.x ? esc(h.x) + '. ' : ''}Claude herschrijft deze taak ${rondeAt(h.at)}.</p></div>` : openB.hulpt ? `<div class="nt tkq"><label for="hlpt">Wat is onduidelijk? Leeg laten mag.</label><textarea id="hlpt" rows="2"></textarea><button class="btn" type="button" id="hlpb" data-a="hulpt" data-v="1">Verstuur</button></div>` : `<button class="fr" type="button" id="hlpo" data-a="hulpt"><span>Ik snap dit niet</span><span class="mut">${h?.ok ? 'opnieuw herschrijven' : 'laat herschrijven'}</span></button>`}</div>`}
+    ${af ? '' : `<div class="grp">${h && !h.ok ? `<div class="nt"><span class="ok">${TICK}Vraag verstuurd</span><p class="mut">${h.x ? esc(h.x) + '<br>' : ''}Je antwoord komt ${antwAt(h.at)} in dit scherm. Je krijgt ook een melding.</p></div>` : openB.hulpt ? `<div class="nt tkq"><label for="hlpt">Wat is onduidelijk? Leeg laten mag.</label><textarea id="hlpt" rows="2"></textarea><button class="btn" type="button" id="hlpb" data-a="hulpt" data-v="1">Verstuur</button></div>` : `<button class="fr" type="button" id="hlpo" data-a="hulpt"><span>Ik snap dit niet</span><span class="mut">${h?.ok ? 'stel nog een vraag' : 'stel een vraag'}</span></button>`}</div>`}
     <div class="tkv"><button class="btn${af ? '' : ' p'}" type="button" id="tk_g" data-a="tkg">${af ? 'Toch niet klaar' : 'Gedaan'}</button>${af ? '' : x.rep ? (d ? '<button class="btn" type="button" data-a="skip">Sla over</button>' : '') : `<button class="btn" type="button" id="tk_m" data-a="tkm">${later ? 'Dag later' : 'Morgen'}</button>`}${TABS.includes(x.go) && !af ? '<button class="btn" type="button" id="tk_go" data-a="tkgo">Openen</button>' : ''}${u && !af ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">Openen</a>` : ''}</div></form>`;
 }
 const taakV = () => { const d = $('#dlg'), y = d.scrollTop, f = document.activeElement?.id; d.innerHTML = taakB(); d.scrollTop = y; if (f) document.getElementById(f)?.focus({ preventScroll: true }); };

@@ -74,7 +74,8 @@ let boot;
 const start = () => boot ||= (async () => {
   if (!auth) await login();
   const first = COLS.every(c => !base[c]); const p = pull(); if (first) { await p; while (bad) { await login('Laden lukte niet. Probeer het opnieuw.'); await pull(); } }
-  setInterval(() => { if (!document.hidden) pull(); }, 60000); kick(100);
+  const wacht = () => { const nu = Date.now(), o = (x, at) => !x.ok && nu - at < 6e5; return Object.values(view('items')).some(i => i.hulp && !i.done && o(i.hulp, i.hulp.at)) || Object.values(view('meta').ans || {}).some(a => o(a, a.at)); };
+  let laatst = Date.now(); setInterval(() => { if (!document.hidden && Date.now() - laatst >= (wacht() ? 8000 : 60000)) { laatst = Date.now(); pull(); } }, 4000); kick(100); // staat er een vraag open: vaker kijken
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(tm); save(); } else pull(); });
   addEventListener('online', () => { pull(); kick(100); });
   document.querySelector('#status')?.addEventListener('click', () => { if (/sleutel/.test(document.querySelector('#status').textContent)) login().then(() => { pull(); kick(100); }); });
