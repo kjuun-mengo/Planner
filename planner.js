@@ -651,8 +651,7 @@ function draw(force) {
   Motion.before(app); app.innerHTML = lastHtml = html;
   const w = $('#liq'); if (w) { w.style.transform = `translateY(${liqY}px)`; w.getBoundingClientRect(); liqY = +w.dataset.y; w.style.transform = `translateY(${liqY}px)`; }
   for (const l of document.querySelectorAll('nav a')) l.hash === '#' + tab ? l.setAttribute('aria-current', 'page') : l.removeAttribute('aria-current');
-  const blob = $('#drop'), at = String([...document.querySelectorAll('nav a')].findIndex(l => l.hash === '#' + tab));
-  if (!nd?.on && blob.dataset.at !== at) { blob.dataset.at = at; blob.style.setProperty('--i', at); blob.classList.remove('go'); void blob.offsetWidth; blob.classList.add('go'); for (const l of document.querySelectorAll('nav a')) l.classList.toggle('go', l.hash === '#' + tab); }
+  Glas.open(TABS.indexOf(tab));
   if (a && !typing()) { const e = document.getElementById(a); if (e && $('#app').contains(e)) e.focus({ preventScroll: true }); }
   scrollTo(0, y);
   titled(); Motion.after(app, page());
@@ -1271,38 +1270,45 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && layer) shu
 /* toetsenbord van de telefoon: het zoekveld schuift mee omhoog */
 visualViewport?.addEventListener('resize', () => document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop) + 'px'));
 
-/* het glas in de menubalk verschuiven: het volgt je vinger of muis en opent bij loslaten het onderdeel eronder */
-let nd = null;
-{ const nv = $('nav'), dp = $('#drop'), links = [...nv.querySelectorAll('a')];
-  /* het glas loopt per beeldje soepel achter je vinger aan; na loslaten neemt de overgang in css het over */
-  let raf = 0, pos = 0, vel = 0, was = 0;
+/* Menubalk zoals de tabbalk van iOS 26. Zodra je hem aanraakt komt de markering los als een heldere lens, gaat naar je vinger, vergroot wat eronder ligt
+   en rekt mee met de snelheid. Loslaten opent het onderdeel en de lens zakt terug tot een vlakke markering. Alles loopt over veren, dus elke beweging is te onderbreken */
+{ const nv = $('nav'), links = [...nv.querySelectorAll('a')], lz = $('.lz'), all2 = [...links, ...lz.children]; let nd = null;
+  const maat = () => { lz.style.width = nv.clientWidth - 8 + 'px'; }; new ResizeObserver(maat).observe(nv); maat();
+  let raf = 0, was = 0, doel = 0, p = 0, v = 0, l = 0, lv = 0, r = 0, los = false;
+  const zet = () => { const q = Math.min(.2, Math.abs(r) * .02) * Math.min(1, l), st = nv.style; st.setProperty('--i', p.toFixed(4)); st.setProperty('--l', Math.max(0, l).toFixed(3)); st.setProperty('--sx', (1 + q).toFixed(3)); st.setProperty('--sy', (1 - q * .55).toFixed(3)); };
   const stap = t => {
-    if (!nd?.on) { raf = 0; return; } const dt = Math.min(32, t - was || 16); was = t;
-    const oud = pos; pos += (nd.to - pos) * (Motion.off ? 1 : 1 - Math.exp(-dt / 38)); vel += (Math.min(1, Math.abs(pos - oud) / dt * 90) - vel) * .18;
-    dp.style.setProperty('--i', pos.toFixed(4)); dp.style.setProperty('--v', vel.toFixed(3)); raf = requestAnimationFrame(stap);
+    let dt = Math.min(.04, was ? (t - was) / 1e3 : .016); was = t;
+    const vast = !!nd, ld = vast || los && Math.abs(doel - p) > .3 ? 1 : 0; if (!ld) los = false;
+    for (; dt > 0; dt -= .004) { const h = Math.min(.004, dt);
+      v += ((doel - p) * (vast ? 900 : 340) - v * (vast ? 56 : 28)) * h; p += v * h;
+      lv += ((ld - l) * (ld ? 620 : 300) - lv * (ld ? 34 : 25)) * h; l += lv * h; r += (v - r) * Math.min(1, h * 22); }
+    if (!nd && Math.abs(doel - p) < .002 && Math.abs(v) < .02 && Math.abs(l) < .004 && Math.abs(lv) < .04) { p = doel; v = l = lv = r = 0; zet(); raf = 0; return; }
+    zet(); raf = requestAnimationFrame(stap);
   };
+  const loop = () => { if (Motion.off) { p = doel; v = l = lv = r = 0; zet(); } else if (!raf) { was = 0; raf = requestAnimationFrame(stap); } };
+  let eerst = true, nu = -1;
+  window.Glas = { open(k) { if (nd || k === nu) return; nu = k; for (const e of all2) e.classList.toggle('go', e.dataset.t === TABS[k]); if (doel !== k) { doel = k; los = !eerst; } if (eerst) { eerst = false; p = k; } loop(); } };
   /* eerst het glas laten vertrekken, dan pas het nieuwe scherm tekenen: zo hapert de beweging niet */
-  const naar = k => { dp.style.setProperty('--i', String(k)); requestAnimationFrame(() => setTimeout(() => go(links[k].hash.slice(1)))); };
+  const naar = k => { doel = k; los = true; loop(); requestAnimationFrame(() => setTimeout(() => go(links[k].hash.slice(1)))); };
   nv.addEventListener('click', e => { const k = links.indexOf(e.target.closest('a')); if (k < 0 || !ready || e.defaultPrevented || e.metaKey || e.ctrlKey || links[k].hash === '#' + tab) return; e.preventDefault(); naar(k); });
-  const near = k => links.forEach((l, i) => l.classList.toggle('near', i === k));
-  nv.addEventListener('pointerdown', e => { if (e.button || !e.isPrimary || !ready || layer || !e.target.closest('a')) return; nd = { id: e.pointerId, x: e.clientX }; });
-  nv.addEventListener('pointermove', e => {
-    if (!nd || e.pointerId !== nd.id) return;
-    if (!nd.on) { if (hp?.on || Math.abs(e.clientX - nd.x) < 8) return; if (hp) { clearTimeout(hp.t); hp = null; } nd.on = true; pos = +dp.style.getPropertyValue('--i') || 0; vel = 0; was = 0; nv.setPointerCapture(e.pointerId); nv.classList.add('slide'); }
-    const a = links[0].getBoundingClientRect(), raw = (e.clientX - a.left) / a.width - .5, at = Math.max(0, Math.min(links.length - 1, raw));
-    nd.at = at; nd.to = at + Motion.rub(raw - at, .2); if (!raf) raf = requestAnimationFrame(stap); near(Math.round(at));
+  nv.addEventListener('pointerdown', e => { const k = links.indexOf(e.target.closest('a')); if (e.button || !e.isPrimary || !ready || layer || k < 0) return; nd = { id: e.pointerId, x: e.clientX, at: k }; doel = k; loop(); });
+  addEventListener('pointermove', e => {
+    if (!nd || e.pointerId !== nd.id || hp?.on) return;
+    if (!nd.on) { if (Math.abs(e.clientX - nd.x) < 8) return; if (hp) { clearTimeout(hp.t); hp = null; } nd.on = true; try { nv.setPointerCapture(e.pointerId); } catch {} }
+    const b = nv.getBoundingClientRect(), raw = (e.clientX - b.left - 4) / ((b.width - 8) / 5) - .5, at = Math.max(0, Math.min(4, raw));
+    nd.at = at; doel = at + Motion.rub(raw - at, .2); loop();
   });
   const drop = (e, ok) => {
-    if (!nd || e.pointerId !== nd.id) return; const d = nd; nd = null; if (!d.on) return; cancelAnimationFrame(raf); raf = 0; eat(); nv.classList.remove('slide'); dp.style.removeProperty('--v'); near(-1);
-    const old = links.findIndex(l => l.hash === '#' + tab), k = ok ? Math.round(d.at) : old;
-    if (k === old) dp.style.setProperty('--i', String(old)); else naar(k);
+    if (!nd || e.pointerId !== nd.id) return; const d = nd; nd = null; los = true; const old = TABS.indexOf(tab);
+    if (!d.on) { const op = ok && !hp?.on && links.indexOf(document.elementFromPoint(e.clientX, e.clientY)?.closest?.('nav a')) === d.at; if (!op) doel = old; return loop(); }
+    eat(); const k = ok ? Math.round(d.at) : old; if (k === old) { doel = old; loop(); } else naar(k);
   };
-  nv.addEventListener('pointerup', e => drop(e, true)); nv.addEventListener('pointercancel', e => drop(e, false)); }
+  document.addEventListener('pointerup', e => drop(e, true), true); document.addEventListener('pointercancel', e => drop(e, false), true); }
 
 /* vasthouden op een tabblad, of rechtsklikken op een pc */
 let hp = null;
 const eat = () => { const stop = e => { e.stopPropagation(); e.preventDefault(); }; addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => removeEventListener('click', stop, true), 80); };
-$('nav').addEventListener('pointerdown', e => { const a = e.target.closest('a'); if (!a || !ready || e.button) return; hp = { a, x: e.clientX, y: e.clientY, t: setTimeout(() => { hp.on = true; hold(a); }, 380) }; });
+$('nav').addEventListener('pointerdown', e => { const a = e.target.closest('a'); if (!a || !ready || e.button) return; hp = { a, x: e.clientX, y: e.clientY, t: setTimeout(() => { hp.on = true; hold(a); }, 520) }; });
 $('nav').addEventListener('contextmenu', e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); if (ready && !hp) hold(a); });
 $('nav').addEventListener('dragstart', e => e.preventDefault());
 document.addEventListener('pointermove', e => { if (!hp) return; if (!hp.on && Math.hypot(e.clientX - hp.x, e.clientY - hp.y) > 10) { clearTimeout(hp.t); hp = null; } else if (hp.on) for (const b of document.querySelectorAll('#hold .op')) b.classList.toggle('at', b === document.elementFromPoint(e.clientX, e.clientY)?.closest('.op')); });
