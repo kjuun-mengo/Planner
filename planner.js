@@ -221,7 +221,7 @@ function openPan(k) {
 const showPan = k => { if (k === 'dump') return look('#dump'); openPan(k); draw(true); look('#pan'); };
 /* dot: true = nieuw, getal = zoveel wacht er op jou */
 const tile = (k, t, s, dot, af) => `<button class="tl${af ? ' kl' : ''}" id="tl_${k}" data-a="pan" data-k="${k}" aria-expanded="${pan === k}"><b>${t}</b><small>${s}</small>${dot > 0 && dot !== true ? `<i class="bdg" aria-label="${dot} open">${dot}</i>` : dot ? '<i class="nw" title="Nieuw"></i>' : ''}</button>`;
-const strip = (l, body) => { const i = l.findIndex(x => x[0] === pan); return !l.length ? '' : `<div class="strip${i < 0 ? '' : ' pon'}"${i < 0 ? '' : ` style="--tx:${(i + .5) / l.length * 100}%;--tw:${l.length > 1 ? 150 / l.length : 130}%"`}><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${i < 0 ? '' : `<section class="pan${pan === 'night' || pan === 'eve' ? ' gl' : ''}" id="pan" aria-label="${l[i][1]}"><div class="pni">${body()}</div><button class="pnx" id="pnx" data-a="pan" data-k="${pan}"><span>${l[i][1]} sluiten</span>${CHEV}</button></section>`}</div>`; };
+const strip = (l, body) => { const i = l.findIndex(x => x[0] === pan); return !l.length ? '' : `<div class="strip${i < 0 ? '' : ' pon'}"${i < 0 ? '' : ` style="--tx:${(i + .5) / l.length * 100}%;--tw:${200 / l.length}%"`}><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${i < 0 ? '' : `<section class="pan${i ? '' : ' f'}${i === l.length - 1 ? ' l' : ''}${pan === 'night' || pan === 'eve' ? ' gl' : ''}" id="pan" aria-label="${l[i][1]}"><div class="pni">${body()}</div><button class="pnx" id="pnx" data-a="pan" data-k="${pan}"><span>${l[i][1]} sluiten</span>${CHEV}</button></section>`}</div>`; };
 /* wat je vandaag hebt ingezonden blijft staan, met de plek waar het terechtkwam */
 const plek = i => i.rep ? 'elke ' + i.rep.map(n => DN[n - 1]).join(', ') + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : i.d ? nice(i.d) + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : 'zonder datum';
 const sent = () => all().filter(i => !i.id.startsWith('p_') && i.c && iso(new Date(i.c)) === today()).sort((a, b) => b.c - a.c);
@@ -1367,9 +1367,30 @@ document.addEventListener('pointerup', e => { if (!hp) return; clearTimeout(hp.t
 document.addEventListener('pointercancel', () => { if (hp) clearTimeout(hp.t); hp = null; });
 
 /* vegen, alleen met een vinger. De randen van het scherm blijven van iOS */
+/* keuzebalk: de witte ballon is te slepen. Loslaten kiest de dichtstbijzijnde optie; binnen de balk veegt de pagina niet mee */
+let sg = null;
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest?.('.seg'); if (!el || !ready || e.button || !e.isPrimary || sg) return;
+  const bs = [...el.children].filter(b => !b.disabled), on = bs.find(b => b.getAttribute('aria-pressed') === 'true'), raak = e.target.closest('button');
+  if (bs.length > 1) sg = { el, bs, on, x: e.clientX, y: e.clientY, r: bs.map(b => { const q = b.getBoundingClientRect(); return { l: q.left, w: q.width, m: q.left + q.width / 2 }; }), vast: !!on && raak === on };
+});
+const sgStop = () => { const g = sg; sg = null; if (!g) return; g.el.classList.remove('slp', 'los'); g.bs.forEach(b => b.classList.remove('ond')); g.on?.style.removeProperty('--sx'); };
+document.addEventListener('pointermove', e => {
+  if (!sg || !e.isPrimary || sg.klaar) return; const g = sg, dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (!g.go) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sg = null; return; } if (Math.abs(dx) < 5) return; g.go = true; schuif = true; g.el.classList.add('slp'); }
+  const n = g.r.length - 1, k = g.on ? g.bs.indexOf(g.on) : -1, c = Math.min(g.r[n].m, Math.max(g.r[0].m, g.vast ? g.r[k].m + dx : e.clientX));
+  g.i = g.r.reduce((a, q, i) => Math.abs(q.m - c) < Math.abs(g.r[a].m - c) ? i : a, 0);
+  g.bs.forEach((b, i) => b.classList.toggle('ond', i === g.i)); if (k >= 0) g.on.style.setProperty('--sx', c - g.r[k].m + 'px');
+});
+document.addEventListener('pointerup', e => {
+  if (!sg || !e.isPrimary || sg.klaar) return; const g = sg; if (!g.go) { sg = null; return; }
+  g.klaar = true; eat(); const b = g.bs[g.i], k = g.on ? g.bs.indexOf(g.on) : -1; g.el.classList.add('los'); if (k >= 0) g.on.style.setProperty('--sx', g.r[g.i].m - g.r[k].m + 'px');
+  setTimeout(() => { sgStop(); if (b && b !== g.on && b.isConnected) b.click(); }, Motion.off ? 90 : 190);
+});
+document.addEventListener('pointercancel', () => { if (sg && !sg.klaar) sgStop(); });
 let sw = null;
 const edited = () => !!ed?.sr || [...$('#dlg').querySelectorAll('input,textarea')].some(i => i.value !== i.defaultValue);
-document.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || !e.isPrimary || !ready || hp || e.clientX < 24 || e.clientX > innerWidth - 24 || e.target.closest('input,textarea,select,nav')) { sw = null; return; } sw = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+document.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || !e.isPrimary || !ready || hp || e.clientX < 24 || e.clientX > innerWidth - 24 || e.target.closest('input,textarea,select,nav,.seg')) { sw = null; return; } sw = { x: e.clientX, y: e.clientY, t: performance.now() }; });
 document.addEventListener('pointermove', e => {
   if (!sw || !e.isPrimary) return; if (dr?.on) { sw = null; return; } const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
   if (!sw.go) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } if (Math.abs(dx) < 14 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
