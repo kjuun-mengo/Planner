@@ -812,14 +812,14 @@ const FEEST = new Set(['2026-12-25', '2026-12-26', '2027-01-01', '2027-03-29', '
 const isOff = d => FEEST.has(d) || evsOn(d).some(e => e.c === 'koen' && (!e.tm || e.cont) && /^(vrij|verlof|vakantie|feestdag)\b(?! houden)/i.test(e.t.trim()));
 const occ = (d, not) => [...evsOn(d).filter(e => e.tm && e.i !== not).map(e => ({ k: 'ev', id: e.i, x: e, t: e.t, s: mins(e.tm), z: e.dl > d ? 1440 : mins(e.tm) + (e.len || 60), loc: e.loc || '' })), ...arr(werkB(d)).map(([s, z], n) => ({ k: 'w', id: 'w' + d + n, x: {}, t: 'Werkafspraak', s, z, loc: '' })), ...itemsOn(d).filter(i => i.tm && !isDone(i, d) && i.id !== not).map(i => ({ k: 'it', id: i.id, x: i, t: i.t, s: mins(i.tm), z: mins(i.tm) + tlen(i), loc: '' }))].sort((a, b) => a.s - b.s);
 /* werktijd. profile.wt = {v: vanaf, s, z, th: thuiswerkdagen}. cal/werk = {ok, win: [van, tot], b: {dag: [[begin, eind] in minuten]}}: alleen bezette tijden, nooit titels of andere inhoud.
-   Kleine taken (hooguit 30 minuten, twee per dag) mogen in werktijd als er die dag hooguit één werkafspraak is. Is de werkagenda niet bekend, dan blijft werktijd vrij van taken */
-const KLEIN = 30, WT = () => P().wt || {}, wt = d => { const w = WT(); return w.s && w.z && d >= (w.v || '') ? [mins(w.s), mins(w.z)] : [540, 1050]; };
+   Kleine taken (hooguit 30 minuten, twee per dag) mogen in werktijd als er die dag hooguit één werkafspraak is, met een halfuur ruimte eromheen. Is de werkagenda niet bekend, dan blijft werktijd vrij van taken */
+const KLEIN = 30, RUIM = 30, WT = () => P().wt || {}, wt = d => { const w = WT(); return w.s && w.z && d >= (w.v || '') ? [mins(w.s), mins(w.z)] : [540, 1050]; };
 const isWerk = d => P().work.includes(dow(d)) && !isOff(d), thuis = d => isWerk(d) && d >= (WT().v || '9') && arr(WT().th).includes(dow(d));
 const werkB = d => { const w = S.cal.werk; return w?.win && d >= w.win[0] && d < w.win[1] ? arr(w.b?.[d]) : null; };
 function werkVrij(d, m, len, klein, B) {
   if (!isWerk(d)) return true; const [a, z] = wt(d); if (m >= z || m + len <= a) return true;
   const b = werkB(d); if (!klein || len > KLEIN || !b || d < (WT().v || '9') || b.length > 1 || m < a || m + len > z) return false;
-  return b.every(([p, q]) => m >= q + 15 || m + len + 15 <= p) && B.filter(x => x.k !== 'ev' && x.k !== 'w' && x.s < z && x.z > a).length < 2;
+  return b.every(([p, q]) => m >= q + RUIM || m + len + RUIM <= p) && B.filter(x => x.k !== 'ev' && x.k !== 'w' && x.s < z && x.z > a).length < 2;
 }
 const gapFor = (a, b) => (a.loc || b.loc) && a.loc !== b.loc ? TRAVEL : 0;
 function freeSlot(from, len, pref, not, days = 10, loc = '', klein = false) {
