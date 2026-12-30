@@ -25,7 +25,7 @@ const tlen = x => x.tm && x.te && span(x.tm, x.te) || +x.m || (x.k === 'train' ?
 const tms = x => x.tm ? x.tm + (x.te ? '–' + x.te : '') : '';
 function parse(line, now = new Date()) {
   const t0 = iso(now);
-  let s = ' ' + line.trim() + ' ', d = null, tm = null, te = null, rep = null, m;
+  let s = ' ' + line.trim() + ' ', d = null, tm = null, te = null, rep = null, rp = null, m;
   const cut = x => { s = s.replace(x, ' '); };
   /* van-tot: "van 10 tot 12", "10:00-12:30", "tussen 14 en 16 uur". Losse getallen alleen als het duidelijk een tijd is, dus niet "van 3 tot 5 januari" */
   if ((m = s.match(/\s(van\s+|tussen\s+|om\s+)?([01]?\d|2[0-3])(?:[:.u]([0-5]\d))?(\s*uur|u)?\s*(tot|en|-|–)\s*([01]?\d|2[0-3])(?:[:.u]([0-5]\d))?(\s*uur|u)?(?=[\s,])/i)) && (m[5].toLowerCase() !== 'en' || /tussen/i.test(m[1] || '')) && (m[4] || m[8] || m[3] && m[7] || m[1] && (m[3] || m[7] || new RegExp('^[\\s,]*($|(op|vandaag|morgen|overmorgen|elke|iedere|dagelijks|volgende|' + DAY + ')(?![a-z]))', 'i').test(s.slice(m.index + m[0].length)))) && span(p2(m[2]) + ':' + (m[3] || '00'), p2(m[6]) + ':' + (m[7] || '00'))) { tm = p2(m[2]) + ':' + (m[3] || '00'); te = p2(m[6]) + ':' + (m[7] || '00'); cut(m[0]); }
@@ -33,6 +33,11 @@ function parse(line, now = new Date()) {
   else if (m = s.match(/\s(?:om\s+)?([01]?\d|2[0-3])u([0-5]\d)(?=\s)/i)) { tm = p2(m[1]) + ':' + m[2]; cut(m[0]); }
   else if (m = s.match(/\som\s+([01]?\d|2[0-3])(?:\s*uur|\s*u)?(?=\s)/i)) { tm = p2(m[1]) + ':00'; cut(m[0]); }
   else if (m = s.match(/\s([01]?\d|2[0-3])u(?=\s)/i)) { tm = p2(m[1]) + ':00'; cut(m[0]); }
+  /* elke 2 weken, om de week, maandelijks, elk jaar */
+  if (m = s.match(/\s(?:(?:elke|iedere|om de)\s+(\d{1,2}|twee|drie|vier|zes)\s+(dagen|weken|maanden|jaar)|(om de)\s+(dag|week|maand)|(?:elke|iedere)\s+(week|maand)|(?:elk|ieder)\s+(jaar)|(wekelijks|maandelijks|jaarlijks))(?=[\s,])/i)) {
+    const n = m[1] ? +m[1] || { twee: 2, drie: 3, vier: 4, zes: 6 }[m[1].toLowerCase()] : m[3] ? 2 : 1, f = (m[2] || m[4] || m[5] || m[6] || m[7])[0].toLowerCase();
+    if (n) { rp = { f, n }; cut(m[0]); }
+  }
   if (m = s.match(/\s(?:elke dag|dagelijks)(?=\s)/i)) { rep = [1,2,3,4,5,6,7]; cut(m[0]); }
   else if (m = s.match(new RegExp('\\s(?:elke|iedere)\\s+(' + DAY + '(?:(?:\\s*,\\s*|\\s+en\\s+|\\s+)' + DAY + ')*)(?=\\s)', 'i'))) {
     rep = [...new Set(m[1].match(new RegExp(DAY + '(?![a-z])', 'gi')).map(dnum))].sort(); cut(m[0]);
@@ -47,9 +52,10 @@ function parse(line, now = new Date()) {
     else { d = add(t0, (n - dow(t0) + 7) % 7); if (d === t0 && tm && tm < p2(now.getHours()) + ':' + p2(now.getMinutes())) d = add(d, 7); }
     cut(m[0]);
   }
+  if (rp && !rep) { const a = d || t0; rep = rp.f === 'w' ? [dow(a)] : [1,2,3,4,5,6,7]; }
   if (tm && !d && !rep) d = tm < p2(now.getHours()) + ':' + p2(now.getMinutes()) ? add(t0, 1) : t0;
   s = s.replace(/\s+/g, ' ').trim().replace(/[\s,]+$/, '') || line.trim();
-  return { t: s[0].toUpperCase() + s.slice(1), d, tm, rep, ...(te ? { te } : {}) };
+  return { t: s[0].toUpperCase() + s.slice(1), d, tm, rep, ...(rp && (rp.f !== 'w' || rp.n > 1) ? { rp } : {}), ...(te ? { te } : {}) };
 }
 
 /* ---------- opslag ---------- */
@@ -116,7 +122,21 @@ const day = d => S.days[d] || {};
 const setDay = (d, f) => { const x = JSON.parse(JSON.stringify(day(d))); f(x); put('days', d, x); };
 const cmp = (a, b) => (a.tm || '99').localeCompare(b.tm || '99') || (a.c || 0) - (b.c || 0);
 const all = () => Object.entries(S.items).map(([id, x]) => ({ id, ...x }));
-const on = (x, d) => x.rep ? x.rep.includes(dow(d)) && d >= (x.from || d) && !(x.skip || {})[d] : x.d === d;
+/* herhalen: rep = weekdagen (altijd gevuld als iets herhaalt), rp = {f: 'd'|'w'|'m'|'j', n: om de hoeveel, u: laatste dag}. Zonder rp is het elke week op die dagen.
+   Geteld vanaf de begindag. Bestaat de dag niet in een maand (de 31e), dan telt de laatste dag. Zelfde regels in sync/ronde.py en sync/icloud.py */
+const opDag = (rep, rp, a, d) => {
+  if (a && d < a || rp?.u && d > rp.u) return false; const n = rp?.n || 1, f = rp?.f || 'w';
+  if (f === 'w') return rep.includes(dow(d)) && (n < 2 || !a || diff(mon(a), mon(d)) / 7 % n === 0);
+  if (!a) return false; if (f === 'd') return diff(a, d) % n === 0;
+  const [y, m, g] = d.split('-').map(Number), [y0, m0, g0] = a.split('-').map(Number), k = (y - y0) * 12 + m - m0;
+  return k % (f === 'j' ? 12 * n : n) === 0 && g === Math.min(g0, new Date(y, m, 0).getDate());
+};
+const RF = { d: ['dag', 'dagen'], w: ['week', 'weken'], m: ['maand', 'maanden'], j: ['jaar', 'jaar'] };
+const repZin = (rep, rp, a) => {
+  const n = rp?.n || 1, f = rp?.f || (rep.length === 7 ? 'd' : 'w'), z = a ? D(a) : null;
+  return (f === 'w' && n < 2 ? 'elke ' : n < 2 ? `${f === 'j' ? 'elk' : 'elke'} ${RF[f][0]}` : `elke ${n} ${RF[f][1]}`) + (f === 'w' ? (n > 1 ? ' op ' : '') + [...rep].sort().map(x => DN[x - 1]).join(', ') : f === 'm' && z ? ` op de ${z.getDate()}e` : f === 'j' && z ? ` op ${z.getDate()} ${MN[z.getMonth()]}` : '') + (rp?.u ? ` tot en met ${nice(rp.u)}` : '');
+};
+const on = (x, d) => x.rep ? opDag(x.rep, x.rp, x.from, d) && !(x.skip || {})[d] : x.d === d;
 const itemsOn = d => all().filter(x => on(x, d)).sort(cmp);
 const isDone = (x, d) => x.rep ? !!(day(d).r || {})[x.id] : !!x.done;
 const trained = () => new Set([...Object.values(S.meta.hevy?.w || {}), ...Object.keys(S.days).filter(d => S.days[d].trained)]);
@@ -223,7 +243,7 @@ const showPan = k => { if (k === 'dump') return look('#dump'); openPan(k); draw(
 const tile = (k, t, s, dot, af) => `<button class="tl${af ? ' kl' : ''}" id="tl_${k}" data-a="pan" data-k="${k}" aria-expanded="${pan === k}"><b>${t}</b><small>${s}</small>${dot > 0 && dot !== true ? `<i class="bdg" aria-label="${dot} open">${dot}</i>` : dot ? '<i class="nw" title="Nieuw"></i>' : ''}</button>`;
 const strip = (l, body) => { const i = l.findIndex(x => x[0] === pan); return !l.length ? '' : `<div class="strip${i < 0 ? '' : ' pon'}"${i < 0 ? '' : ` style="--tx:${(i + .5) / l.length * 100}%;--tw:${200 / l.length}%"`}><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${i < 0 ? '' : `<section class="pan${i ? '' : ' f'}${i === l.length - 1 ? ' l' : ''}${pan === 'night' || pan === 'eve' ? ' gl' : ''}" id="pan" aria-label="${l[i][1]}"><div class="pni">${body()}</div><button class="pnx" id="pnx" data-a="pan" data-k="${pan}"><span>${l[i][1]} sluiten</span>${CHEV}</button></section>`}</div>`; };
 /* wat je vandaag hebt ingezonden blijft staan, met de plek waar het terechtkwam */
-const plek = i => i.rep ? 'elke ' + i.rep.map(n => DN[n - 1]).join(', ') + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : i.d ? nice(i.d) + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : 'zonder datum';
+const plek = i => i.rep ? repZin(i.rep, i.rp, i.from) + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : i.d ? nice(i.d) + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : 'zonder datum';
 const sent = () => all().filter(i => !i.id.startsWith('p_') && i.c && iso(new Date(i.c)) === today()).sort((a, b) => b.c - a.c);
 const sentList = l => `<ul class="sent">${l.map(i => `<li><button data-a="edit" data-id="${esc(i.id)}" data-d="${esc(i.d || '')}"><span>${esc(i.t)}</span><small>${esc(plek(i))}, ingezonden om ${hm(i.c)}</small></button></li>`).join('')}</ul>`;
 /* Hoofd leegmaken staat altijd open. De vraag past bij het moment en wisselt per dagdeel en na elke inzending, gelijk aan de widget */
@@ -479,10 +499,10 @@ function openProj(id, h, top, lg) {
     <label>Hoort bij project<select id="j_h"><option value="">${id ? 'Geen project' : 'Kies een project'}</option>${tl.map(t => `<option value="${esc(t.id)}" ${x.h === t.id ? 'selected' : ''}>${esc(t.n)}</option>`).join('')}</select></label><label>Telt mee voor levensgebied<select id="j_lg"><option value="">Geen</option>${WH.map(k => `<option value="${k}" ${x.lg === k ? 'selected' : ''}>${esc(wn(k))}</option>`).join('')}</select></label><label>Uiterste datum, mag leeg<input type="date" id="j_d" value="${esc(x.by || '')}"></label>
     <span class="mut">Meetbaar maken, mag leeg</span><div class="mtg"><label>Nu<input type="text" inputmode="decimal" id="j_nu" value="${esc(x.tg ? komma(+x.tg.nu || 0) : '')}" placeholder="0"></label><label>Doel<input type="text" inputmode="decimal" id="j_t" value="${esc(x.tg ? komma(+x.tg.tot) : '')}" placeholder="12"></label><label>Eenheid<input type="text" id="j_e" value="${esc(x.tg?.e)}" placeholder="boeken" maxlength="12"></label></div>
     <label>Waarom of op basis waarvan<textarea id="j_b" rows="2">${esc(x.b)}</textarea></label><label>Stand van zaken<textarea id="j_s" rows="2">${esc(x.st)}</textarea></label><span class="mut">Status</span><div class="tog p4">${PS.map(([k, n]) => `<button type="button" data-a="pstat" data-n="${k}" aria-pressed="${ed.s === k}">${n}</button>`).join('')}</div>${knop}`;
-  openDlg();
+  openDlg(1);
 }
 
-const WH = ['Lichaam','Rust','Geld','Werk','Relatie','Familie','Vrienden','Plezier','Groei'];
+const WH = ['Lichaam','Rust','Geld','Werk','Relatie','Gezin','Familie','Vrienden','Plezier','Groei'];
 /* gebied zonder cijfer is null, nooit een verzonnen 5. Eigen namen staan in meta.whn; de sleutel blijft gelijk, zodat de geschiedenis klopt */
 const wheel = () => { const w = S.meta.wheel || {}; return WH.map(k => w[k] || null); };
 const wn = k => (S.meta.whn || {})[k] || k;
@@ -490,7 +510,7 @@ const wLees = () => Object.fromEntries(WH.map((k, i) => [k, $('#w' + i)]).filter
 const wVol = v => WH.map(k => v[k] || null);
 function radar(v, oud, id = 'radar') {
   const pt = (i, r) => { const a = i / WH.length * Math.PI * 2 - Math.PI / 2; return [150 + Math.cos(a) * r, 130 + Math.sin(a) * r]; }, poly = f => WH.map((_, i) => f(i) == null ? '' : pt(i, f(i)).map(n => n.toFixed(1)).join()).filter(Boolean).join(' '), x9 = a => a == null ? null : a * 9;
-  return `<svg id="${id}" viewBox="0 0 300 260" role="img" aria-label="Levenswiel">${[5,10].map(n => `<polygon points="${poly(() => n * 9)}" fill="none" stroke="#3f66ff73"/>`).join('')}${oud ? `<polygon points="${poly(i => x9(oud[i]))}" fill="none" stroke="#8ea6ff" stroke-width="2" stroke-dasharray="4 4" stroke-linejoin="round"/>` : ''}<polygon points="${poly(i => x9(v[i]))}" fill="#3f66ff40" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>${v.map((n, i) => { if (n == null) return ''; const [x, y] = pt(i, n * 9); return `<circle cx="${x}" cy="${y}" r="3.500" fill="#ffffff"/>`; }).join('')}${WH.map((k, i) => { const [x, y] = pt(i, 108); return `<text x="${x}" y="${y + 4}" fill="#dddddd" font-size="13" text-anchor="${Math.abs(x - 150) < 5 ? 'middle' : x > 150 ? 'start' : 'end'}">${esc(wn(k).length > 10 ? wn(k).slice(0, 9) + '…' : wn(k))}</text>`; }).join('')}</svg>`;
+  return `<svg id="${id}" viewBox="-28 0 356 260" role="img" aria-label="Levenswiel">${[5,10].map(n => `<polygon points="${poly(() => n * 9)}" fill="none" stroke="#3f66ff73"/>`).join('')}${oud ? `<polygon points="${poly(i => x9(oud[i]))}" fill="none" stroke="#8ea6ff" stroke-width="2" stroke-dasharray="4 4" stroke-linejoin="round"/>` : ''}<polygon points="${poly(i => x9(v[i]))}" fill="#3f66ff40" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>${v.map((n, i) => { if (n == null) return ''; const [x, y] = pt(i, n * 9); return `<circle cx="${x}" cy="${y}" r="3.500" fill="#ffffff"/>`; }).join('')}${WH.map((k, i) => { const [x, y] = pt(i, 108); return `<text x="${x}" y="${y + 4}" fill="#dddddd" font-size="13" text-anchor="${Math.abs(x - 150) < 5 ? 'middle' : x > 150 ? 'start' : 'end'}">${esc(wn(k).length > 10 ? wn(k).slice(0, 9) + '…' : wn(k))}</text>`; }).join('')}</svg>`;
 }
 /* ---------- doelen: kijkt vooruit ---------- */
 const rustD = () => S.meta.profile?.hg || 5, rustWk = m => { const h = P().habits[0]; return h ? reeks(m, add(m, 6)).filter(d => (day(d).h || {})[h.id]).length : 0; };
@@ -499,7 +519,7 @@ const missen = () => { const t = today(), a = add(mon(t), -14), b = add(mon(t), 
   if (a >= JW1 && vrij('tr') && doelWk(b) === P().train && trainWk(a) < doelWk(a) && trainWk(b) < doelWk(b)) q.push(['tr', 'trainen', trainWk(a), trainWk(b), P().train]);
   if (h && a >= mon(add(eerste(), 6)) && vrij('ru') && rustWk(a) < rustD() && rustWk(b) < rustD()) q.push(['ru', shortN(h.n), rustWk(a), rustWk(b), rustD()]); return q; };
 const misKaart = n => missen().slice(0, n).map(([k, n, x, y, d]) => `<section class="card note" id="mis_${k}"><h2>Twee weken onder je doel</h2><p>${esc(n[0].toUpperCase() + n.slice(1))}: ${x} en ${y} keer, je doel is ${d} per week.${d > 1 ? ' Een lager doel dat je haalt, werkt beter dan een hoog doel dat je mist.' : ' Plan een vast moment in.'}</p><div class="row">${d > 1 ? `<button class="btn p" data-a="mis" data-k="${k}" data-v="${d - 1}">Naar ${d - 1} per week</button>` : ''}<button class="btn" data-a="mis" data-k="${k}" data-v="0">Houden</button></div></section>`).join('');
-const stapB = (a, id, min, plus, n, naam) => `<span class="step open rbs"><button id="${id}m" data-a="${a}" data-v="${-plus}" aria-label="${naam} lager" ${n <= min ? 'disabled' : ''}>−</button><button id="${id}p" data-a="${a}" data-v="${plus}" aria-label="${naam} hoger">+</button></span>`;
+const stapB = (a, id, min, plus, n, naam) => `<span class="step open rbs"><button type="button" id="${id}m" data-a="${a}" data-v="${-plus}" aria-label="${naam} lager" ${n <= min ? 'disabled' : ''}>−</button><button type="button" id="${id}p" data-a="${a}" data-v="${plus}" aria-label="${naam} hoger">+</button></span>`;
 const koers = (ok, x) => `<span class="rbk ${ok ? 'ok' : ''}">${ok ? TICK : ''}${x}</span>`;
 function maandcheck(t) {
   const k = t.slice(0, 7), m = +k.slice(5) - 1, gd = (S.meta.mc || {})[k], vlg = mPlus(k, 1) + '-01';
@@ -526,7 +546,7 @@ function gebiedO(k, D, F0) {
   const t = today(), m = t.slice(0, 7), ds = reeks(m + '-01', t), ids = new Set(D.map(x => x.id)), kl = Object.values(S.items).filter(x => x.done && ids.has(x.p) && (x.dd || '').startsWith(m)).length, w = (S.meta.wf || {})[wfK()], a = w?.k === k && S.items[w.id];
   const M = lgM[k] ? scores([['', ds]]).filter(x => x.tot != null && lgM[k].test(x.k) && (x.k[0] !== 'h' || lgH.test(x.n))).map(x => [x.n, x.uit]) : [], inl = k === 'Geld' && m >= '2027-01' ? [['Inleg', (S.meta.invest || {})[m] ? 'gedaan' : 'nog niet afgevinkt']] : [];
   const deed = [...M, ...inl, ...(kl ? [['Afgerond', cnt(kl, 'taak', 'taken') + ' bij deze doelen']] : []), ...(a ? [['Maandactie', `${a.t}${a.done ? ', gedaan' : a.d ? ', ' + nice(a.d) : ''}`]] : [])];
-  return `<div class="gbo">${openB.lgn ? `<div class="wfe"><input type="text" id="lg_n" maxlength="12" value="${esc(F.lg_n ?? wn(k))}" aria-label="Naam van dit gebied" autocomplete="off"><button class="btn ibt" data-a="lgn" data-v="1" id="lgns" aria-label="Bewaar naam">${ico('klaar')}</button></div>` : ''}
+  return `<div class="gbo">${openB.lgn ? `<div class="wfe"><input type="text" id="lg_n" maxlength="12" value="${esc(F.lg_n ?? wn(k))}" aria-label="Naam van dit gebied" autocomplete="off"><button class="btn ibt" data-a="lgn" data-v="1" id="lgns" aria-label="Bewaar naam">${ico('klaar')}</button></div>` : ''}${(S.meta.whu || {})[k] ? `<p class="mut gbu">${esc(S.meta.whu[k])}</p>` : ''}
   <p class="gbk">Doelen</p>${F0.length + D.length ? `<ul>${F0.map(([n, u]) => `<li><button data-a="jv" data-v="jaar"><span>${esc(n)}<small>${esc(u)}</small></span>${ico('verder')}</button></li>`).join('')}${D.map(x => { const st = steps(x.id), dn = st.filter(i => i.done).length; return `<li><button data-a="lgo" data-id="${esc(x.id)}">${pic(topV(x.id), 'rij')}<span>${esc(x.n)}<small>${[PSN[x.s] || 'Later', telD(x) || (st.length ? `${dn} van ${st.length} stappen klaar` : '')].filter(Boolean).join(', ')}</small></span>${ico('verder')}</button></li>`; }).join('')}</ul>` : '<p class="mut">Nog geen doel voor dit gebied.</p>'}
   <p class="gbk">Deze maand</p>${deed.length ? `<ul class="gbm">${deed.map(([n, u]) => `<li><span>${esc(n)}</span><small>${esc(u)}</small></li>`).join('')}</ul>` : '<p class="mut">Nog niets gemeten of afgerond.</p>'}
   <div class="row"><button class="btn wi" id="lgd" data-a="dnew" data-id="${esc(arr((S.meta.wact || {})[k])[0]?.p || '')}" data-lg="${k}">${ico('plus')}Doel</button>${openB.lgn ? '' : `<button class="btn ibt" id="lgp" data-a="lgn" aria-label="Naam aanpassen">${ico('pen')}</button>`}</div></div>`;
@@ -692,12 +712,23 @@ const tog = (sel, a) => `<div class="tog">${DN.map((n, i) => `<button type="butt
 const shown = e => e.tagName === 'SELECT' ? e.selectedOptions[0]?.text : !e.value ? e.dataset.leeg : e.type === 'date' ? `${D(e.value).getDate()} ${MN[D(e.value).getMonth()]} ${e.value.slice(0, 4)}` : e.value;
 const pill = (id, type, v, name, leeg) => `<span class="pil"><span aria-hidden="true"></span><input type="${type}" id="${id}" value="${esc(v || '')}" aria-label="${name}" data-leeg="${leeg}"></span>`;
 const selRow = (name, id, opts) => `<label class="fr"><span>${name}</span><span class="pil kzl"><span aria-hidden="true"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg><select id="${id}">${opts}</select></span></label>`;
-const repTxt = () => ed.rep?.length ? [...ed.rep].sort().map(n => DN[n - 1]).join(', ') : 'Nooit';
+/* keuze in het venster: hoe vaak, om de hoeveel, op welke dagen en tot wanneer */
+const repUit = d => { const f = ed.rf, a = d || today(); if (!f) return { rep: null, rp: null }; const rep = f === 'w' ? (ed.rep.length ? [...ed.rep].sort() : [dow(a)]) : [1,2,3,4,5,6,7], rp = f !== 'w' && f !== 'd' || ed.rn > 1 || ed.ru ? { f, n: ed.rn, ...(ed.ru ? { u: ed.ru } : {}) } : null; return { rep, rp }; };
+const repVak = x => { ed.f0 = x.rep && x.from; ed.rep = [...(x.rep || [])]; ed.rn = x.rp?.n || 1; ed.ru = x.rp?.u || ''; ed.rf = x.rep ? x.rp?.f || (x.rep.length === 7 ? 'd' : 'w') : '';
+  return `<div class="grp">${selRow('Herhaal', 'e_rf', [['', 'Nooit'], ['d', 'Per dag'], ['w', 'Per week'], ['m', 'Per maand'], ['j', 'Per jaar']].map(([k, n]) => `<option value="${k}" ${ed.rf === k ? 'selected' : ''}>${n}</option>`).join(''))}
+    <div id="e_rx"><div class="fr"><span id="e_rn"></span>${stapB('rn', 'rn', 1, 1, 2, 'Aantal')}</div><div id="e_rw">${tog(ed.rep, 'rep')}</div><div class="fr"><span>Stopt na</span><span class="wnn">${pill('e_ru', 'date', ed.ru, 'Laatste dag van de herhaling', 'Nooit')}</span></div><p class="mut rpz" id="e_rz" role="status"></p></div></div>`; };
+function repSync() {
+  const f = $('#e_rf').value, a = $('#e_d').value || today(); if (f !== ed.rf) { if (f === 'w' && (!ed.rep.length || ed.rep.length === 7)) ed.rep = [dow(a)]; if (!f || ed.rf) ed.rn = 1; ed.rf = f; }
+  ed.ru = $('#e_ru').value; $('#e_rx').hidden = !f; if (!f) return; const { rep, rp } = repUit(a), g = D(a).getDate();
+  $('#e_rn').textContent = ed.rn < 2 ? `${f === 'j' ? 'Elk' : 'Elke'} ${RF[f][0]}` : `Elke ${ed.rn} ${RF[f][1]}`; $('#rnm').disabled = ed.rn < 2; $('#rnp').disabled = ed.rn > 29;
+  $('#e_rw').hidden = f !== 'w'; for (const b of document.querySelectorAll('#e_rw button')) b.setAttribute('aria-pressed', ed.rep.includes(+b.dataset.n));
+  const z = repZin(rep, rp, ed.f0 && ($('#e_d').value || '') === (ed.d || '') ? ed.f0 : a); $('#e_rz').textContent = z[0].toUpperCase() + z.slice(1) + '.' + (f === 'm' && g > 28 ? ' In kortere maanden op de laatste dag.' : '');
+}
 function syncDlg() {
   if (!$('#dlg').classList.contains('cal')) return;
   for (const e of document.querySelectorAll('#dlg .pil>input,#dlg .pil>select')) e.parentNode.firstChild.textContent = shown(e) || '';
-  if ($('#e_rv')) $('#e_rv').textContent = repTxt();
-  if ($('#e_xt')) { const c = !!$('#e_c')?.value, was = $('#e_xt').hidden; $('#e_xt').hidden = c; $('#e_xh').hidden = !c; $('#e_sp').classList.toggle('rep', !!ed.rep.length); if (was && !c) srFit(); }
+  if ($('#e_rf')) repSync();
+  if ($('#e_xt')) { const c = !!$('#e_c')?.value, was = $('#e_xt').hidden; $('#e_xt').hidden = c; $('#e_xh').hidden = !c; $('#e_sp').classList.toggle('rep', !!ed.rf); if (was && !c) srFit(); }
   if (!$('#e_a')) return; const all = $('#e_a').checked, a = $('#e_m').value, z = $('#e_z').value, d = ($('#e_d') || $('#v_d')).value;
   $('#e_m').parentNode.hidden = $('#e_zr').hidden = all; $('#e_zd').textContent = a && z && z <= a && d ? nice(add(d, 1)) : '';
 }
@@ -744,12 +775,12 @@ document.addEventListener('input', ev => {
 document.addEventListener('keydown', ev => { const a = ev.target; if (ev.key !== 'Backspace' || !a.classList?.contains('srt') || a.value) return; const e = a.closest('.sr'), v = e.previousElementSibling; if (!v?.classList.contains('sr')) return; ev.preventDefault(); if (e.nextElementSibling) { e.remove(); ed.sr = 1; } const b = srT(v); b.focus(); b.setSelectionRange(b.value.length, b.value.length); srFit(); });
 function openItem(id, d, p) {
   const x = id ? S.items[id] : { t: '', d, tm: null, rep: null, p }; if (!x) return;
-  ed = { id, d, rep: [...(x.rep || [])], sp: arr(x.sp) };
+  ed = { id, d, sp: arr(x.sp) };
   const cal = calW().length && !x.p, pr = projs();
   $('#dlg').innerHTML = `<form method="dialog">${kop(id ? 'Wijzig' : 'Nieuw', 'save', id ? [...(x.rep && d ? [['skip', 'slaover', `Sla ${nice(d)} over`]] : []), ['del', 'weg', 'Verwijder taak', `data-id="${esc(id)}"`]] : [])}
     <div class="grp"><input type="text" id="e_t" class="ti" value="${esc(x.t)}" placeholder="Titel" aria-label="Titel" autocomplete="off"></div>
     ${wanneer('e_d', x.d || (x.rep ? d : '') || '', x.tm, x.te)}
-    <div class="grp"><details class="rp"><summary class="fr"><span>Herhaal</span><span class="val"><span id="e_rv"></span>${CHEV}</span></summary>${tog(ed.rep, 'rep')}</details></div>
+    ${repVak(x)}
     ${cal || pr.length ? `<div class="grp">${cal ? selRow('Agenda', 'e_c', `<option value="">Planner, als taak</option>${calW().map(([k, c]) => `<option value="${k}" ${!id && k === 'koen' ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}`) : ''}${pr.length ? selRow('Project', 'e_p', prSel(id, x.p, 'Automatisch')) : ''}</div>` : ''}
     <div id="e_xt"><div class="grp stps" id="e_sp"><p class="tkh"><span>Stappen</span></p>${[...arr(x.sp), ...(arr(x.sp).length < 12 ? [{ t: '' }] : [])].map(stapR).join('')}</div>
     <div class="grp"><label class="nt tkq"><span>Omschrijving</span><textarea id="e_n" rows="3" maxlength="2000" placeholder="Extra uitleg">${esc(x.n)}</textarea></label></div></div><p class="thint" id="e_xh" hidden>Stappen en een omschrijving kunnen alleen bij een taak. Kies bij Agenda voor Planner, als taak.</p>
@@ -759,8 +790,8 @@ function openItem(id, d, p) {
 }
 function openSettings() {
   const p = P(); ed = { work: [...p.work], td: [...p.trainDays], th: [...arr(WT().th)] };
-  $('#dlg').innerHTML = `<form method="dialog">${kop('Aanpassen', 'saveset')}<div class="two"><label>Trainingen per week<input type="number" id="s_t" min="1" max="7" inputmode="numeric" value="${esc(p.train)}"></label><label>Beleggen per maand (€)<input type="number" id="s_a" min="0" inputmode="numeric" value="${esc(p.amount || '')}" placeholder="0"></label></div><span class="mut">Liefst trainen op</span>${tog(ed.td, 'td')}<span class="mut">Werkdagen</span>${tog(ed.work, 'work')}<div class="two"><label>Werk begint<input type="time" id="s_ws" value="${clock(wt('9')[0])}"></label><label>Werk eindigt<input type="time" id="s_wz" value="${clock(wt('9')[1])}"></label></div><span class="mut">Meestal thuis op</span>${tog(ed.th, 'th')}<label class="sb">Dagelijkse gewoontes, maximaal 5</label><p class="mut sb">De bovenste is je minimum op een lichte dag. Leeg maken verwijdert een gewoonte.</p>${[0,1,2,3,4].map(i => `<input type="text" id="s_h${i}" class="sb" aria-label="Gewoonte ${i + 1}" value="${esc(p.habits[i]?.n || '')}">`).join('')}</form>`;
-  openDlg();
+  $('#dlg').innerHTML = `<form method="dialog">${kop('Aanpassen', 'saveset')}<div class="two"><label>Trainingen per week<input type="number" id="s_t" min="1" max="7" inputmode="numeric" value="${esc(p.train)}"></label><label>Inleg per maand (€)<input type="number" id="s_a" min="0" inputmode="numeric" value="${esc(p.amount || '')}" placeholder="0"></label></div><span class="mut">Liefst trainen op</span>${tog(ed.td, 'td')}<span class="mut">Werkdagen</span>${tog(ed.work, 'work')}<div class="two"><label>Werk begint<input type="time" id="s_ws" value="${clock(wt('9')[0])}"></label><label>Werk eindigt<input type="time" id="s_wz" value="${clock(wt('9')[1])}"></label></div><span class="mut">Meestal thuis op</span>${tog(ed.th, 'th')}<label class="sb">Dagelijkse gewoontes, maximaal 5</label><p class="mut sb">De bovenste is je minimum op een lichte dag. Leeg maken verwijdert een gewoonte.</p>${[0,1,2,3,4].map(i => `<input type="text" id="s_h${i}" class="sb" aria-label="Gewoonte ${i + 1}" value="${esc(p.habits[i]?.n || '')}">`).join('')}</form>`;
+  openDlg(1);
 }
 
 /* ---------- Hevy ---------- */
@@ -803,7 +834,7 @@ function evList() {
   const shape = (o, q) => ({ ...o, dl: o.d, e: o.tm ? clock(mins(o.tm) + (o.len || 60)) : null, al: o.al == null ? null : [o.al], wait: 1, q });
   return [...(C().ev || []).flatMap(e => { const h = hit[e.i]; return !h ? [e] : h.op === 'del' ? [] : [{ ...e, ...shape(h, h.q), al: h.al === undefined ? e.al : h.al == null ? null : [h.al] }]; }), ...open.filter(([, o]) => o.op === 'add').map(([id, o]) => ({ ...shape(o, id), i: 'q:' + id }))];
 }
-const evsOn = d => evList().filter(e => e.rep?.length ? d >= e.d && e.rep.includes(dow(d)) : e.d <= d && e.dl >= d).map(e => e.rep?.length ? { ...e, d, dl: d } : e).map(e => ({ ...e, tm: e.d < d ? null : e.tm, cont: e.d < d })).sort((a, b) => (a.tm || '00').localeCompare(b.tm || '00'));
+const evsOn = d => evList().filter(e => e.rep?.length ? opDag(e.rep, e.rp, e.d, d) : e.d <= d && e.dl >= d).map(e => e.rep?.length ? { ...e, d, dl: d } : e).map(e => ({ ...e, tm: e.d < d ? null : e.tm, cont: e.d < d })).sort((a, b) => (a.tm || '00').localeCompare(b.tm || '00'));
 const evSub = (e, r) => [e.tm ? (r ? e.e && e.dl === e.d && 'tot ' + esc(e.e) : `${esc(e.tm)}${e.e && e.dl === e.d ? '–' + esc(e.e) : ''}`) : 'hele dag', esc(cname(e.c)), e.loc && esc(e.loc), e.r || e.rep?.length ? 'herhaalt' : '', e.wait && '<em>wacht op synchronisatie</em>'].filter(Boolean).join(', ');
 /* korte taken en sport in de agenda zijn afvinkbaar. Het vinkje staat alleen in de planner (days/{dag}.ev); Apple Agenda verandert niet. Per naam aan of uit te zetten (meta/tk) */
 const SPT = /\b(sport\w*|gym|\w*train(en|ing)\w*|fitness|hardlopen|yoga|zwemmen)\b/i, NTK = /jarig|verjaardag|trouwdag|bruiloft|afspraak/i;
@@ -995,10 +1026,10 @@ const A = {
   dump: () => {
     const ls = ($('#dump').value || '').split('\n').map(s => s.trim()).filter(Boolean); if (!ls.length) return $('#dump').focus();
     const ids = [], out = [];
-    ls.forEach((l, i) => { const r = parse(l), id = uid() + i; if (r.rep) r.from = r.tm && r.tm < p2(new Date().getHours()) + ':' + p2(new Date().getMinutes()) ? add(today(), 1) : today(); if (/\b(sport|gym|train|fitness)/i.test(r.t)) r.k = 'train'; put('items', id, { ...r, c: Date.now() + i }); ids.push(id); out.push(r); });
+    ls.forEach((l, i) => { const r = parse(l), id = uid() + i; if (r.rep) r.from = r.d ? r.d : r.tm && r.tm < p2(new Date().getHours()) + ':' + p2(new Date().getMinutes()) ? add(today(), 1) : today(); if (r.rep) r.d = null; if (/\b(sport|gym|train|fitness)/i.test(r.t)) r.k = 'train'; put('items', id, { ...r, c: Date.now() + i }); ids.push(id); out.push(r); });
     if (ids.some(i => remSoon(S.items[i]))) remind();
     F.dump = '';
-    const r = out[0]; toast(ls.length === 1 ? `${r.t}: ${r.rep ? 'elke ' + r.rep.map(n => DN[n - 1]).join(', ') : r.d ? nice(r.d) : 'zonder datum'}${r.tm ? (r.te ? ' ' : ' om ') + tms(r) : ''}` : `${ls.length} toegevoegd: ${out.filter(x => x.d || x.rep).length} met datum, ${out.filter(x => !x.d && !x.rep).length} zonder.`, () => { ids.forEach(i => put('items', i, null)); F.dump = ls.join('\n'); });
+    const r = out[0]; toast(ls.length === 1 ? `${r.t}: ${r.rep ? repZin(r.rep, r.rp, r.from) : r.d ? nice(r.d) : 'zonder datum'}${r.tm ? (r.te ? ' ' : ' om ') + tms(r) : ''}` : `${ls.length} toegevoegd: ${out.filter(x => x.d || x.rep).length} met datum, ${out.filter(x => !x.d && !x.rep).length} zonder.`, () => { ids.forEach(i => put('items', i, null)); F.dump = ls.join('\n'); });
   },
   plek: b => { const o = S.items[b.id]; verplaats(b.id, b.d, b.tm); delete alt[b.id]; toast(`${nice(b.d)} ${b.tm}.`, () => put('items', b.id, o)); },
   ander: b => { alt[b.id] = (alt[b.id] || 0) + 1; },
@@ -1102,20 +1133,23 @@ const A = {
     toast('Terugblik bewaard.' + bij);
   },
  
-  rep: (b, e) => pick(ed.rep, b, e), td: (b, e) => pick(ed.td, b, e), work: (b, e) => pick(ed.work, b, e), th: (b, e) => pick(ed.th, b, e),
+  rep: (b, e) => pick(ed.rep, b, e), rn: b => { ed.rn = Math.min(30, Math.max(1, ed.rn + +b.v)); syncDlg(); return false; }, td: (b, e) => pick(ed.td, b, e), work: (b, e) => pick(ed.work, b, e), th: (b, e) => pick(ed.th, b, e),
   srck: (b, e) => { const r = e.closest('.sr'); if (!srT(r).value.trim()) { srT(r).focus(); return false; } e.setAttribute('aria-checked', r.classList.toggle('af')); ed.sr = 1; return false; },
   srdel: (b, e) => { const r = e.closest('.sr'), v = r.nextElementSibling; r.remove(); ed.sr = 1; srFit(); v?.querySelector('.srk').focus({ preventScroll: true }); return false; },
   save: () => {
     const t = $('#e_t').value.trim(); if (!t) { $('#e_t').focus(); return false; }
     if (!totOk()) return false; const te = $('#e_m').value && $('#e_z').value || null;
+    const hr = repUit($('#e_d').value); if (hr.rep && ed.ru && ed.ru < ($('#e_d').value || today())) { $('#e_rz').textContent = 'De laatste dag ligt vóór de begindag.'; $('#e_ru').focus(); return false; }
     if ($('#e_c')?.value) {
-      const d = $('#e_d').value || (ed.rep.length ? today() : ''); if (!d) { $('#e_d').focus(); return false; }
+      const d = $('#e_d').value || (hr.rep ? today() : ''); if (!d) { $('#e_d').focus(); return false; }
       const al = $('#e_al').value, tm = $('#e_m').value || null, len = tm && te && span(tm, te) || Math.min(1440, Math.max(5, +S.items[ed.id]?.m || 60)), c = $('#e_c').value; if (ed.id) put('items', ed.id, null); $('#dlg').close();
       const hit = tm && occ(d).find(b => mins(tm) < b.z && mins(tm) + len > b.s);
-      queue({ op: 'add', c, t, d, tm, len, al: al === '' ? null : +al, rep: ed.rep.length ? [...ed.rep].sort() : null }, hit ? `Let op: overlapt met ${hit.t} om ${clock(hit.s)}. Wel toegevoegd.` : 'Toegevoegd. Gaat mee met de volgende synchronisatie.'); return;
+      queue({ op: 'add', c, t, d, tm, len, al: al === '' ? null : +al, rep: hr.rep, ...(hr.rp ? { rp: hr.rp } : {}) }, hit ? `Let op: overlapt met ${hit.t} om ${clock(hit.s)}. Wel toegevoegd.` : 'Toegevoegd. Gaat mee met de volgende synchronisatie.'); return;
     }
-    const o = ed.id ? S.items[ed.id] : { c: Date.now() }, d = $('#e_d').value || null, rep = ed.rep.length ? ed.rep.sort() : null, x = { ...o, t, tm: $('#e_m').value || null, rep, d: rep ? null : d }; if ($('#e_p')) { if ($('#e_p').value) x.p = $('#e_p').value; else delete x.p; }
-    if (rep) { x.from = o.rep ? o.from : d || today(); x.done = false; }
+    const o = ed.id ? S.items[ed.id] : { c: Date.now() }, d = $('#e_d').value || null, rep = hr.rep, x = { ...o, t, tm: $('#e_m').value || null, rep, d: rep ? null : d }; if ($('#e_p')) { if ($('#e_p').value) x.p = $('#e_p').value; else delete x.p; }
+    if (hr.rp) x.rp = hr.rp; else delete x.rp;
+    /* gewoon elke week: de begindag blijft, dan blijft ook wat al gedaan is staan. Anders bepaalt de begindag op welke dagen het valt */
+    if (rep) { const zelfde = o.rep && (!hr.rp && !o.rp || JSON.stringify(hr.rp) === JSON.stringify(o.rp) && (d || '') === (ed.d || '')); x.from = zelfde ? o.from : d || today(); x.done = false; } else delete x.from;
     { const sp = srs().map(e => { const { ok, ...s } = ed.sp[e.dataset.i || -1] || {}; return { ...s, t: srT(e).value.trim(), ...(!rep && e.classList.contains('af') ? { ok: true } : {}) }; }).filter(s => s.t).slice(0, 12); if (sp.length) x.sp = sp; else delete x.sp; }
     { const n = $('#e_n').value.trim(); if (n) x.n = n; else delete x.n; }
     if (te) x.te = te; else delete x.te; if (/\b(sport|gym|train|fitness)/i.test(t)) x.k = 'train'; else delete x.k;
