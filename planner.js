@@ -13,6 +13,7 @@ const diff = (a, b) => Math.round((D(b) - D(a)) / 864e5);
 const today = () => iso(new Date());
 const nice = s => DN[dow(s) - 1] + ' ' + D(s).getDate() + ' ' + MN[D(s).getMonth()];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const ttl = s => esc(s).replace(/€ (?=\d)/g, '€&nbsp;'); // bedrag nooit over twee regels
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const $ = s => document.querySelector(s);
 
@@ -206,7 +207,7 @@ const check = (id, yes, a, label) => `<button class="ck" id="${esc(id)}" role="c
 const PM = `<svg class="pm" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/><path class="v" d="M3 8h10"/></svg>`;
 const hard = x => x.by && !x.done ? `<em class="${diff(today(), x.by) <= 3 ? 'hot' : ''}">uiterlijk ${x.by === today() ? 'vandaag' : nice(x.by)}</em>` : '';
 const sub = (x, d, own, r) => [!d && x.d && esc(nice(x.d)), r ? x.tm && x.te && 'tot ' + esc(x.te) : esc(tms(x)), x.rep && 'herhaalt', x.sp?.length && !x.rep && !x.done && `${x.sp.filter(s => s.ok).length} van ${x.sp.length} stappen`, x.m && !x.te && esc(x.m) + ' min', hard(x), !own && !r && x.p && S.projects[x.p] && esc(S.projects[x.p].n)].filter(Boolean).join(', ');
-const itemRow = (x, d, own, r, cls = '', [a, b, c] = pjV(projI(x))) => `<li class="it ${isDone(x, d) ? 'done' : ''}${a}${cls}"${b} ${x.rep ? '' : 'data-drag'} data-id="${esc(x.id)}">${check('c' + x.id + d, isDone(x, d), `data-a="item" data-id="${esc(x.id)}" data-d="${d || ''}"`, x.t)}${own ? '' : c}<button class="tx" data-a="edit" data-id="${esc(x.id)}" data-d="${d || ''}">${esc(x.t)}${sub(x, d, own, r) ? `<small>${sub(x, d, own, r)}</small>` : ''}</button>${r && x.tm ? `<span class="rt">${esc(x.tm)}</span>` : ''}</li>`;
+const itemRow = (x, d, own, r, cls = '', [a, b, c] = pjV(projI(x))) => `<li class="it ${isDone(x, d) ? 'done' : ''}${a}${cls}"${b} ${x.rep ? '' : 'data-drag'} data-id="${esc(x.id)}">${check('c' + x.id + d, isDone(x, d), `data-a="item" data-id="${esc(x.id)}" data-d="${d || ''}"`, x.t)}${own ? '' : c}<button class="tx" data-a="edit" data-id="${esc(x.id)}" data-d="${d || ''}">${ttl(x.t)}${sub(x, d, own, r) ? `<small>${sub(x, d, own, r)}</small>` : ''}</button>${r && x.tm ? `<span class="rt">${esc(x.tm)}</span>` : ''}</li>`;
 const ord = x => x.o ?? x.c ?? 0; // eigen volgorde na slepen, anders volgorde van invoer
 const LBL = { mood: ['Zwaar','Matig','Gaat','Goed','Top'], energy: ['Leeg','Laag','Gaat','Goed','Vol'] };
 const seg = k => `<div class="seg" role="group" aria-label="${k === 'mood' ? 'Stemming' : 'Energie'}">${LBL[k].map((l, i) => `<button id="${k + i}" data-a="feel" data-k="${k}" data-v="${i + 1}" aria-pressed="${day(today())[k] === i + 1}">${l}</button>`).join('')}</div>`;
@@ -869,10 +870,10 @@ function werkVrij(d, m, len, klein, B) {
   return B.filter(x => x.k !== 'ev' && x.s < z && x.z > a).length < 2;
 }
 const gapFor = (a, b) => (a.loc || b.loc) && a.loc !== b.loc ? TRAVEL : 0;
-function freeSlot(from, len, pref, not, days = 10, loc = '', klein = false) {
+function freeSlot(from, len, pref, not, days = 10, loc = '', klein = false, vast = []) {
   const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes() + 30;
   for (let i = 0; i < days; i++) {
-    const d = add(from, i), B = occ(d, not);
+    const d = add(from, i), B = [...occ(d, not), ...vast.filter(v => v.d === d)];
     const c = []; for (let m = 420; m + len <= 1290; m += 30) c.push(m);
     if (pref) { const p = mins(pref); if (!c.includes(p)) c.push(p); c.sort((a, b) => Math.abs(a - p) - Math.abs(b - p) || a - b); }
     const ok = c.find(m => (d !== today() || m >= nowM) && werkVrij(d, m, len, klein, B) && B.every(b => { const g = gapFor({ loc }, b); return m >= b.z + g || m + len + g <= b.s; }));
@@ -901,7 +902,7 @@ const chron = l => l.sort((a, b) => ((a.v?.d || '9') + (a.v?.tm || '')).localeCo
 const lateOf = t => all().filter(i => !i.rep && i.d && i.d < t && !i.done).sort((a, b) => (a.by || '9').localeCompare(b.by || '9') || a.d.localeCompare(b.d)), alt = {};
 function voorstel(t) { const vast = []; return chron(lateOf(t).map(x => { const l = plekken(x, vast), v = l.length ? l[(alt[x.id] || 0) % l.length] : null; if (v) vast.push(v); return { x, v, n: l.length }; })); }
 const hpRij = ({ x, v, n }) => { const id = `data-id="${esc(x.id)}"`, dag = v && evsOn(v.d).filter(e => !e.tm).map(e => e.t)[0];
-    const pj = pjV(projI(x)); return `<li class="it hp${pj[0]}"${pj[1]}>${pj[2]}<button class="tx" data-a="edit" ${id}>${esc(x.t)}<small>${!x.d ? 'nog geen datum' : x.d < today() ? `was ${nice(x.d)}${x.tm ? ' ' + esc(x.tm) : ''}` : nice(x.d) + ', nog geen tijd'}${x.by ? (x.by < today() ? ', uiterste datum voorbij' : ', uiterlijk ' + nice(x.by)) : ''}</small>${v ? (dag ? `<small>${nice(v.d)} ook: ${esc(dag)}</small>` : '') : '<small>Geen vrij moment gevonden. Kies zelf een moment.</small>'}</button><div class="row">${v ? `<button class="btn p wi" data-a="plek" ${id} data-d="${v.d}" data-tm="${v.tm}">${ico('plan')}${nice(v.d)} ${v.tm}</button>` : ''}${n > 1 ? `<button class="btn ibt" data-a="ander" ${id} aria-label="Ander moment">${ico('ander')}</button>` : ''}<button class="btn ibt" data-a="edit" ${id} aria-label="Zelf kiezen">${ico('pen')}</button><button class="btn ibt" data-a="del" ${id} aria-label="Laat los">${ico('weg')}</button></div></li>`; };
+    const pj = pjV(projI(x)); return `<li class="it hp${pj[0]}"${pj[1]}>${pj[2]}<button class="tx" data-a="edit" ${id}>${ttl(x.t)}<small>${!x.d ? 'nog geen datum' : x.d < today() ? `was ${nice(x.d)}${x.tm ? ' ' + esc(x.tm) : ''}` : nice(x.d) + ', nog geen tijd'}${x.by ? (x.by < today() ? ', uiterste datum voorbij' : ', uiterlijk ' + nice(x.by)) : ''}</small>${v ? (dag ? `<small>${nice(v.d)} ook: ${esc(dag)}</small>` : '') : '<small>Geen vrij moment gevonden. Kies zelf een moment.</small>'}</button><div class="row">${v ? `<button class="btn p wi" data-a="plek" ${id} data-d="${v.d}" data-tm="${v.tm}">${ico('plan')}${nice(v.d)} ${v.tm}</button>` : ''}${n > 1 ? `<button class="btn ibt" data-a="ander" ${id} aria-label="Ander moment">${ico('ander')}</button>` : ''}<button class="btn ibt" data-a="edit" ${id} aria-label="Zelf kiezen">${ico('pen')}</button><button class="btn ibt" data-a="del" ${id} aria-label="Laat los">${ico('weg')}</button></div></li>`; };
 /* vooruitblik: de inhoud van de taak met veld wd ('Bereid je week voor'). Alles wat je voor een week moet regelen op een plek; de Agenda toont op zondag een kaart die hem opent */
 const inWk = (x, m) => x.d >= m && x.d <= add(m, 6);
 const losse = m => { const t = today(), van = m > t ? m : t, vast = [];
@@ -940,9 +941,14 @@ function clashes(days = 14) {
   return out.slice(0, 5);
 }
 const canMove = b => b.k === 'it' ? !b.x.rep : !!C().cals?.[b.x.c]?.w && !b.x.x && !b.x.wait;
-const clashRows = () => clashes().map(c => {
-    const m = [c.y, c.x].filter(canMove).sort((a, b) => (a.k === 'ev') - (b.k === 'ev'))[0], s = m && freeSlot(c.d, m.z - m.s, m.x.tm, m.id, 10, m.loc, m.k === 'it' && !!m.x.m && m.x.m <= KLEIN);
-    return `<li class="it clash"><div class="tx"><b>${nice(c.d)}</b> ${esc(c.x.t)} (${clock(c.x.s)}) en ${esc(c.y.t)} (${clock(c.y.s)})<small>${c.lap ? 'Overlappen elkaar' : `Minder dan ${TRAVEL} minuten reistijd ertussen`}${s ? '' : m ? '. Geen vrij moment gevonden in de komende tien dagen' : '. Deze kan ik niet verzetten, dat beslis je zelf'}</small></div>${s ? `<button class="btn" data-a="fix" data-k="${m.k}" data-id="${esc(m.id)}" data-d="${s.d}" data-tm="${s.tm}">Verzet ${esc(m.t.slice(0, 30))} naar ${nice(s.d)} ${s.tm}</button>` : ''}</li>`; });
+/* per botsing een kaartje: wat kan schuiven, waarmee het botst en het nieuwe moment. Voorstellen houden rekening met elkaar, dus nooit twee keer hetzelfde moment */
+const clashRows = () => { const vast = [], gehad = new Set(); return clashes().map(c => {
+    const m = [c.y, c.x].filter(canMove).sort((a, b) => (a.k === 'ev') - (b.k === 'ev'))[0], o = m === c.y ? c.x : c.y, tt = q => `${clock(q.s)} tot ${clock(q.z)}`;
+    if (m && gehad.has(m.k + m.id)) return ''; if (m) gehad.add(m.k + m.id);
+    const s = m && freeSlot(c.d, m.z - m.s, m.x.tm, m.id, 10, m.loc, m.k === 'it' && !!m.x.m && m.x.m <= KLEIN, vast);
+    if (s) vast.push({ d: s.d, s: mins(s.tm), z: mins(s.tm) + m.z - m.s, loc: m.loc });
+    const w = m || c.y, id = `data-id="${esc(w.id)}"`, pj = pjV(w.k === 'it' ? projI(w.x) : projE(w.x)), op = w.k === 'it' ? `data-a="edit" ${id} data-d="${c.d}"` : `data-a="ev" data-i="${esc(w.id)}"`;
+    return `<li class="it hp clash${pj[0]}"${pj[1]}>${pj[2]}<button class="tx" ${op}>${ttl(w.t)}<small>${nice(c.d)}, ${tt(w)}</small><small>${c.lap ? 'Overlapt met' : `Minder dan ${TRAVEL} minuten reistijd vanaf of naar`} ${ttl(o.t)}, ${tt(o)}</small>${s ? '' : `<small>${m ? 'Geen vrij moment gevonden in de komende tien dagen.' : 'Deze kan ik niet verzetten, dat beslis je zelf.'}</small>`}</button>${m ? `<div class="row">${s ? `<button class="btn p wi" data-a="fix" data-k="${m.k}" ${id} data-d="${s.d}" data-tm="${s.tm}">${ico('plan')}Verzet naar ${s.d === c.d ? '' : nice(s.d) + ' '}${s.tm}</button>` : ''}<button class="btn ibt" ${op} aria-label="Zelf kiezen">${ico('pen')}</button></div>` : ''}</li>`; }).filter(Boolean); };
 const clashCard = () => { const l = clashRows(); return l.length ? `<section class="card note"><header><h2>Conflicten</h2><span class="mut">komende 14 dagen</span></header><ul>${l.join('')}</ul></section>` : ''; };
 
 /* status */
