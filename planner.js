@@ -374,7 +374,7 @@ function vWeek() {
   <div class="strips one">${vtog()}<div class="dstr">${ds.map(d => { const n = cnt(d); return `<button data-a="goday" data-d="${d}" class="${d === t ? 'now' : ''}" aria-label="${nice(d)}, ${n} gepland"><small>${DN[dow(d) - 1]}</small><b class="num">${D(d).getDate()}</b><span>${'<i></i>'.repeat(Math.min(4, n))}</span></button>`; }).join('')}</div>
   <div class="row sp trw"><span>Training: <b>${tr}</b> gedaan, <b>${pl}</b> gepland, doel <b>${doelWk(wkM)}</b></span>${tr + pl < doelWk(wkM) && ds[6] >= t ? `<button class="btn p wi" id="pt" data-a="plantrain">${ico('plan')}Plan trainingen</button>` : ''}${now ? '' : `<button class="btn ibt" data-a="wk" data-n="0" aria-label="Naar deze week">${ico('nu')}</button>`}</div></div>${clashCard()}
   ${past.length ? `<div class="pstf">${foldB('pastw', `${past.length === 1 ? 'Gisteren' : 'Eerder deze week'}${op ? `: nog ${op} open` : ''}`)}</div>` : ''}
-  <div class="wk ${openB.pastw ? 'all' : ''}">${ds.map(d => { const h = dayRows(d); return `<section class="card day ${d === t ? 'now' : d < t && now ? 'past' : ''} ${h ? '' : 'mt'}" id="d_${d}" data-day="${d}"><header><span class="row"><b class="num">${DN[dow(d) - 1]} ${D(d).getDate()}</b><span class="mut">${[d === t && 'vandaag', p.work.includes(dow(d)) && 'werkdag', trained().has(d) && 'getraind', !h && 'niets gepland'].filter(Boolean).join(', ')}</span></span><button class="ib" data-a="new" data-d="${d}" aria-label="Toevoegen op ${nice(d)}">${IC.add}</button></header><ul>${h}</ul></section>`; }).join('')}</div>${calLine()}${foldB('hulp', 'Kleuren en verplaatsen')}${openB.hulp ? `<div class="hlp">${legend()}<p class="mut">Tik op een afspraak om hem te verplaatsen. Een taak kun je naar een andere dag slepen: op je telefoon eerst even vasthouden.</p></div>` : ''}`;
+  <div class="wk ${openB.pastw ? 'all' : ''}">${ds.map(d => { const h = dayRows(d); return `<section class="card day ${d === t ? 'now' : d < t && now ? 'past' : ''} ${h ? '' : 'mt'}" id="d_${d}" data-day="${d}"><header><span class="row"><b class="num">${DN[dow(d) - 1]} ${D(d).getDate()}</b><span class="mut">${[d === t && 'vandaag', p.work.includes(dow(d)) && (thuis(d) ? 'thuiswerkdag' : 'werkdag'), isWerk(d) && werkB(d) && (werkB(d).length ? cnt(werkB(d).length, 'werkafspraak', 'werkafspraken') : 'geen werkafspraken'), trained().has(d) && 'getraind', !h && 'niets gepland'].filter(Boolean).join(', ')}</span></span><button class="ib" data-a="new" data-d="${d}" aria-label="Toevoegen op ${nice(d)}">${IC.add}</button></header><ul>${h}</ul></section>`; }).join('')}</div>${calLine()}${foldB('hulp', 'Kleuren en verplaatsen')}${openB.hulp ? `<div class="hlp">${legend()}<p class="mut">Tik op een afspraak om hem te verplaatsen. Een taak kun je naar een andere dag slepen: op je telefoon eerst even vasthouden.</p></div>` : ''}`;
 }
 const planned = () => [0,1,2,3,4,5,6].map(i => add(wkM, i)).filter(d => d >= today() && !trained().has(d) && (itemsOn(d).some(x => x.k === 'train' && !isDone(x, d)) || evsOn(d).some(e => e.c === 'sporten' && (e.tm || /sport|gym|train|fitness|hardlo|kracht/i.test(e.t)))));
 
@@ -748,8 +748,8 @@ function openItem(id, d, p) {
   openDlg(1); syncDlg(); srFit();
 }
 function openSettings() {
-  const p = P(); ed = { work: [...p.work], td: [...p.trainDays] };
-  $('#dlg').innerHTML = `<form method="dialog">${kop('Aanpassen', 'saveset')}<div class="two"><label>Trainingen per week<input type="number" id="s_t" min="1" max="7" inputmode="numeric" value="${esc(p.train)}"></label><label>Beleggen per maand (€)<input type="number" id="s_a" min="0" inputmode="numeric" value="${esc(p.amount || '')}" placeholder="0"></label></div><span class="mut">Liefst trainen op</span>${tog(ed.td, 'td')}<span class="mut">Werkdagen</span>${tog(ed.work, 'work')}<label class="sb">Dagelijkse gewoontes, maximaal 5</label><p class="mut sb">De bovenste is je minimum op een lichte dag. Leeg maken verwijdert een gewoonte.</p>${[0,1,2,3,4].map(i => `<input type="text" id="s_h${i}" class="sb" aria-label="Gewoonte ${i + 1}" value="${esc(p.habits[i]?.n || '')}">`).join('')}</form>`;
+  const p = P(); ed = { work: [...p.work], td: [...p.trainDays], th: [...arr(WT().th)] };
+  $('#dlg').innerHTML = `<form method="dialog">${kop('Aanpassen', 'saveset')}<div class="two"><label>Trainingen per week<input type="number" id="s_t" min="1" max="7" inputmode="numeric" value="${esc(p.train)}"></label><label>Beleggen per maand (€)<input type="number" id="s_a" min="0" inputmode="numeric" value="${esc(p.amount || '')}" placeholder="0"></label></div><span class="mut">Liefst trainen op</span>${tog(ed.td, 'td')}<span class="mut">Werkdagen</span>${tog(ed.work, 'work')}<div class="two"><label>Werk begint<input type="time" id="s_ws" value="${clock(wt('9')[0])}"></label><label>Werk eindigt<input type="time" id="s_wz" value="${clock(wt('9')[1])}"></label></div><span class="mut">Meestal thuis op</span>${tog(ed.th, 'th')}<label class="sb">Dagelijkse gewoontes, maximaal 5</label><p class="mut sb">De bovenste is je minimum op een lichte dag. Leeg maken verwijdert een gewoonte.</p>${[0,1,2,3,4].map(i => `<input type="text" id="s_h${i}" class="sb" aria-label="Gewoonte ${i + 1}" value="${esc(p.habits[i]?.n || '')}">`).join('')}</form>`;
   openDlg();
 }
 
@@ -806,34 +806,46 @@ const evRow = (e, r, cls = '', [a, b, c] = pjV(projE(e))) => `<li class="it ev${
 const dayRows = d => [...evsOn(d).map(e => [e.tm || '00', evRow(e, 1)]), ...itemsOn(d).map(i => [i.tm || '99', itemRow(i, d, false, 1)])].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join('');
 
 /* bezet, vrij en conflicten */
-const TRAVEL = 30, WORKH = [540, 1050]; // reistijd bij een locatie; kantoortijd 9.00-17.30
+const TRAVEL = 30; // reistijd bij een locatie
 const FEEST = new Set(['2026-12-25', '2026-12-26', '2027-01-01', '2027-03-29', '2027-04-27', '2027-05-06', '2027-05-17', '2027-12-25', '2027-12-26']);
 /* vrij alleen op een feestdag of als het in de eigen agenda staat; 'Vrij' in Love kan ook van de ander zijn */
 const isOff = d => FEEST.has(d) || evsOn(d).some(e => e.c === 'koen' && (!e.tm || e.cont) && /^(vrij|verlof|vakantie|feestdag)\b(?! houden)/i.test(e.t.trim()));
-const occ = (d, not) => [...evsOn(d).filter(e => e.tm && e.i !== not).map(e => ({ k: 'ev', id: e.i, x: e, t: e.t, s: mins(e.tm), z: e.dl > d ? 1440 : mins(e.tm) + (e.len || 60), loc: e.loc || '' })), ...itemsOn(d).filter(i => i.tm && !isDone(i, d) && i.id !== not).map(i => ({ k: 'it', id: i.id, x: i, t: i.t, s: mins(i.tm), z: mins(i.tm) + tlen(i), loc: '' }))].sort((a, b) => a.s - b.s);
+const occ = (d, not) => [...evsOn(d).filter(e => e.tm && e.i !== not).map(e => ({ k: 'ev', id: e.i, x: e, t: e.t, s: mins(e.tm), z: e.dl > d ? 1440 : mins(e.tm) + (e.len || 60), loc: e.loc || '' })), ...arr(werkB(d)).map(([s, z], n) => ({ k: 'w', id: 'w' + d + n, x: {}, t: 'Werkafspraak', s, z, loc: '' })), ...itemsOn(d).filter(i => i.tm && !isDone(i, d) && i.id !== not).map(i => ({ k: 'it', id: i.id, x: i, t: i.t, s: mins(i.tm), z: mins(i.tm) + tlen(i), loc: '' }))].sort((a, b) => a.s - b.s);
+/* werktijd. profile.wt = {v: vanaf, s, z, th: thuiswerkdagen}. cal/werk = {ok, win: [van, tot], b: {dag: [[begin, eind] in minuten]}}: alleen bezette tijden, nooit titels of andere inhoud.
+   Kleine taken (hooguit 30 minuten, twee per dag) mogen in werktijd als er die dag hooguit één werkafspraak is. Is de werkagenda niet bekend, dan blijft werktijd vrij van taken */
+const KLEIN = 30, WT = () => P().wt || {}, wt = d => { const w = WT(); return w.s && w.z && d >= (w.v || '') ? [mins(w.s), mins(w.z)] : [540, 1050]; };
+const isWerk = d => P().work.includes(dow(d)) && !isOff(d), thuis = d => isWerk(d) && d >= (WT().v || '9') && arr(WT().th).includes(dow(d));
+const werkB = d => { const w = S.cal.werk; return w?.win && d >= w.win[0] && d < w.win[1] ? arr(w.b?.[d]) : null; };
+function werkVrij(d, m, len, klein, B) {
+  if (!isWerk(d)) return true; const [a, z] = wt(d); if (m >= z || m + len <= a) return true;
+  const b = werkB(d); if (!klein || len > KLEIN || !b || d < (WT().v || '9') || b.length > 1 || m < a || m + len > z) return false;
+  return b.every(([p, q]) => m >= q + 15 || m + len + 15 <= p) && B.filter(x => x.k !== 'ev' && x.k !== 'w' && x.s < z && x.z > a).length < 2;
+}
 const gapFor = (a, b) => (a.loc || b.loc) && a.loc !== b.loc ? TRAVEL : 0;
-function freeSlot(from, len, pref, not, days = 10, loc = '') {
+function freeSlot(from, len, pref, not, days = 10, loc = '', klein = false) {
   const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes() + 30;
   for (let i = 0; i < days; i++) {
-    const d = add(from, i), B = occ(d, not), work = P().work.includes(dow(d)) && !isOff(d);
+    const d = add(from, i), B = occ(d, not);
     const c = []; for (let m = 420; m + len <= 1290; m += 30) c.push(m);
     if (pref) { const p = mins(pref); if (!c.includes(p)) c.push(p); c.sort((a, b) => Math.abs(a - p) - Math.abs(b - p) || a - b); }
-    const ok = c.find(m => (d !== today() || m >= nowM) && !(work && m < WORKH[1] && m + len > WORKH[0]) && B.every(b => { const g = gapFor({ loc }, b); return m >= b.z + g || m + len + g <= b.s; }));
+    const ok = c.find(m => (d !== today() || m >= nowM) && werkVrij(d, m, len, klein, B) && B.every(b => { const g = gapFor({ loc }, b); return m >= b.z + g || m + len + g <= b.s; }));
     if (ok !== undefined) return { d, tm: clock(ok) };
   }
   return null;
 }
 /* gemiste taken: per dag het vrije moment dat het dichtst bij de oude tijd ligt. Dichtbij in tijd weegt zwaarder dan snel.
-   Nooit in werktijd, liever niet op feestdagen en vrijgehouden dagen, en voor de uiterste datum. Vanaf anderhalf uur na nu, dan is er altijd nog een melding. */
+   In werktijd alleen volgens werkVrij, liever niet op feestdagen en vrijgehouden dagen, en voor de uiterste datum. Vanaf anderhalf uur na nu, dan is er altijd nog een melding. */
 const BUSY = /vrij ?houden|vakantie|weekend weg/i;
 function plekken(x, vast) {
   const t = today(), n = new Date(), nowM = n.getHours() * 60 + n.getMinutes() + 90, len = tlen(x), out = [], max = x.by && x.by >= t ? Math.min(13, diff(t, x.by)) : 13;
   for (let i = 0; i <= max; i++) {
-    const d = add(t, i), work = P().work.includes(dow(d)) && !isOff(d), straf = FEEST.has(d) || /-12-(24|31)$/.test(d) || evsOn(d).some(e => !e.tm && BUSY.test(e.t)) ? 240 : 0;
+    const d = add(t, i), work = isWerk(d), klein = !!x.m && x.m <= KLEIN, straf = FEEST.has(d) || /-12-(24|31)$/.test(d) || evsOn(d).some(e => !e.tm && BUSY.test(e.t)) ? 240 : 0;
     const B = [...occ(d, x.id), ...vast.filter(v => v.d === d)], p = x.tm ? Math.round(mins(x.tm) / 15) * 15 : work ? 1140 : 600, c = [p]; for (let m = 480; m + len <= 1290; m += 30) if (m !== p) c.push(m);
-    const vrij = c.sort((a, b) => Math.abs(a - p) - Math.abs(b - p) || a - b).filter(m => m + len <= 1440 && (i || m >= nowM) && !(work && m < WORKH[1] && m + len > WORKH[0]) && B.every(b => { const g = gapFor({ loc: '' }, b); return m >= b.z + g || m + len + g <= b.s; }));
+    const vrij = c.sort((a, b) => Math.abs(a - p) - Math.abs(b - p) || a - b).filter(m => m + len <= 1440 && (i || m >= nowM) && werkVrij(d, m, len, klein, B) && B.every(b => { const g = gapFor({ loc: '' }, b); return m >= b.z + g || m + len + g <= b.s; }));
     const m1 = vrij[0], m2 = vrij.find(m => Math.abs(m - m1) >= 120); // hooguit twee momenten per dag
     for (const m of [m1, m2]) if (m !== undefined) out.push({ d, tm: clock(m), s: m, z: m + len, loc: '', k: straf + i * 60 + Math.abs(m - p) * 2 });
+    /* onder werktijd: liefst op een thuiswerkdag, en dan rond de lunch */
+    if (work && klein) { const [a, z] = wt(d), w = vrij.filter(m => m >= a && m + len <= z).sort((e, f) => Math.abs(e - 750) - Math.abs(f - 750))[0]; if (w !== undefined) out.push({ d, tm: clock(w), s: w, z: w + len, loc: '', w: 1, k: straf + i * 60 + (thuis(d) ? -30 : 150) }); }
   }
   return out.sort((a, b) => a.k - b.k || a.d.localeCompare(b.d));
 }
@@ -853,7 +865,7 @@ function clashes(days = 14) {
 }
 const canMove = b => b.k === 'it' ? !b.x.rep : !!C().cals?.[b.x.c]?.w && !b.x.x && !b.x.wait;
 const clashRows = () => clashes().map(c => {
-    const m = [c.y, c.x].filter(canMove).sort((a, b) => (a.k === 'ev') - (b.k === 'ev'))[0], s = m && freeSlot(c.d, m.z - m.s, m.x.tm, m.id, 10, m.loc);
+    const m = [c.y, c.x].filter(canMove).sort((a, b) => (a.k === 'ev') - (b.k === 'ev'))[0], s = m && freeSlot(c.d, m.z - m.s, m.x.tm, m.id, 10, m.loc, m.k === 'it' && !!m.x.m && m.x.m <= KLEIN);
     return `<li class="it clash"><div class="tx"><b>${nice(c.d)}</b> ${esc(c.x.t)} (${clock(c.x.s)}) en ${esc(c.y.t)} (${clock(c.y.s)})<small>${c.lap ? 'Overlappen elkaar' : `Minder dan ${TRAVEL} minuten reistijd ertussen`}${s ? '' : m ? '. Geen vrij moment gevonden in de komende tien dagen' : '. Deze kan ik niet verzetten, dat beslis je zelf'}</small></div>${s ? `<button class="btn" data-a="fix" data-k="${m.k}" data-id="${esc(m.id)}" data-d="${s.d}" data-tm="${s.tm}">Verzet ${esc(m.t.slice(0, 30))} naar ${nice(s.d)} ${s.tm}</button>` : ''}</li>`; });
 const clashCard = () => { const l = clashRows(); return l.length ? `<section class="card note"><header><h2>Conflicten</h2><span class="mut">komende 14 dagen</span></header><ul>${l.join('')}</ul></section>` : ''; };
 
@@ -1044,7 +1056,7 @@ const A = {
     toast('Terugblik bewaard.' + bij);
   },
  
-  rep: (b, e) => pick(ed.rep, b, e), td: (b, e) => pick(ed.td, b, e), work: (b, e) => pick(ed.work, b, e),
+  rep: (b, e) => pick(ed.rep, b, e), td: (b, e) => pick(ed.td, b, e), work: (b, e) => pick(ed.work, b, e), th: (b, e) => pick(ed.th, b, e),
   srck: (b, e) => { const r = e.closest('.sr'); if (!srT(r).value.trim()) { srT(r).focus(); return false; } e.setAttribute('aria-checked', r.classList.toggle('af')); ed.sr = 1; return false; },
   srdel: (b, e) => { const r = e.closest('.sr'), v = r.nextElementSibling; r.remove(); ed.sr = 1; srFit(); v?.querySelector('.srk').focus({ preventScroll: true }); return false; },
   save: () => {
@@ -1067,7 +1079,7 @@ const A = {
   skip: () => { const id = ed.id, o = S.items[id]; mod(id, x => { x.skip = { ...x.skip, [ed.d]: 1 }; }); $('#dlg').close(); toast(`${nice(ed.d)} overgeslagen.`, () => put('items', id, o)); },
   saveset: () => {
     const p = P(), used = new Set(), hs = [0,1,2,3,4].map(i => { const n = $('#s_h' + i).value.trim(); if (!n) return; const same = p.habits.find(h => h.n === n && !used.has(h.id)); const id = same?.id || (p.habits[i] && !p.habits.some((h, j) => j !== i && h.n === n) && !used.has(p.habits[i].id) && ![0,1,2,3,4].some(j => $('#s_h' + j).value.trim() === p.habits[i].n) ? p.habits[i].id : uid() + i); used.add(id); return { id, n }; }).filter(Boolean);
-    put('meta', 'profile', { ...p, habits: hs, amount: Math.max(0, +$('#s_a').value || 0), work: ed.work, trainDays: ed.td }); $('#dlg').close();
+    put('meta', 'profile', { ...p, habits: hs, amount: Math.max(0, +$('#s_a').value || 0), work: ed.work, trainDays: ed.td, ...($('#s_ws').value && $('#s_wz').value > $('#s_ws').value ? { wt: { ...WT(), s: $('#s_ws').value, z: $('#s_wz').value, th: ed.th } } : {}) }); $('#dlg').close();
     { const n = Math.min(7, Math.max(1, Math.round(+$('#s_t').value) || p.train)); if (n !== p.train) setTrain(n); }
     if (JSON.stringify(hs) !== JSON.stringify(p.habits) && S.meta.calset?.trig && window.claude?.use) { toast('Aangepast. Je widget volgt na de synchronisatie.'); calNow(); } else toast('Aangepast.');
   }
