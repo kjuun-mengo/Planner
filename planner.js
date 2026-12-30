@@ -355,7 +355,7 @@ const planned = () => [0,1,2,3,4,5,6].map(i => add(wkM, i)).filter(d => d >= tod
 const PS = [['nu', 'Nu', 'hier gaat je tijd naartoe'], ['wacht', 'Wacht', 'op antwoord of een besluit'], ['claude', 'Loopt bij Claude', 'kost jou geen tijd'], ['later', 'Later', 'bewust geparkeerd']];
 /* Twee lagen: hoofdprojecten (top: 1, dezelfde titels als in Claude, met icoon ic en kleur kl) en subprojecten (h = hoofdproject).
    Een subproject is ook een doel: goal klaar als, b op basis van, by uiterste datum, tg meetbaar {nu, tot, e}. */
-const PIC = {
+const PIC = { maan: 'M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500Z',
   grafiek: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM7.5 15.4l2.300-3.500 3.200 2 3.800-5.200',
   wegwijzer: 'M12 2.300v1.500M12 9.800v4.300M12 20.200v1.500M6.500 3.800h10l4.300 3-4.300 3h-10A1.500 1.500 0 0 1 5 8.300v-3a1.500 1.500 0 0 1 1.500-1.500zM17.500 14.100H7l-3.800 3L7 20.200h10.500a1.500 1.500 0 0 0 1.500-1.500v-3.100a1.500 1.500 0 0 0-1.500-1.500z',
   figuur: 'M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zM12 6a.6.6 0 1 0 0 1.200A.6.6 0 0 0 12 6zM6.700 10.200h10.600M12 10.200v3.600M9.200 17.600l2.800-3.800 2.800 3.800',
@@ -413,11 +413,14 @@ function vProj() {
 }
 /* Doelen per project op de pagina Doelen: tik op een doel om het in te vullen of te wijzigen */
 function doelen() {
-  const rij = x => { const st = steps(x.id), dn = st.filter(i => i.done).length, tel = telD(x), f = tel ? Math.min(1, (+x.tg.nu || 0) / x.tg.tot) : st.length ? dn / st.length : 0;
-    return `<li><button class="dlr" id="dd_${esc(x.id)}" data-a="pedit" data-id="${esc(x.id)}"><span><b>${esc(x.n)}</b><small>${x.goal ? esc(x.goal) : 'Vul in wanneer dit klaar is'}</small>${x.by ? `<small>Uiterlijk ${nice(x.by)} ${x.by.slice(0, 4)}</small>` : ''}</span><em>${tel || (st.length ? `${dn}/${st.length}` : PSN[x.s] || 'Later')}</em></button>${tel ? stapT(x) : ''}${tel || st.length ? `<div class="bar thin"><i style="width:${f * 100}%"></i></div>` : ''}</li>`; };
   const stapT = x => `<span class="step open rbs"><button id="tg_${esc(x.id)}m" data-a="tgp" data-id="${esc(x.id)}" data-v="-1" aria-label="Eén minder" ${+x.tg.nu > 0 ? '' : 'disabled'}>−</button><button id="tg_${esc(x.id)}p" data-a="tgp" data-id="${esc(x.id)}" data-v="1" aria-label="Eén meer">+</button></span>`;
-  const L = [...tops(), { id: '', n: 'Overig' }].map(x => [x, subsV(x.id)]).filter(([x, l]) => l.length || x.id), bs = S.meta.basis || {}, met = projs().filter(x => x.b);
-  return `<div class="gh" id="dpp"><h2>Doelen per project</h2><span class="mut">tik op een doel om het in te vullen</span></div><div class="pg">${L.map(([x, l]) => `<section class="card topc dlc"><header>${pic(x)}<h2>${esc(x.n)}</h2>${x.id ? `<button class="ib" id="dn_${esc(x.id)}" data-a="dnew" data-id="${esc(x.id)}" aria-label="Doel toevoegen bij ${esc(x.n)}">${IC.add}</button>` : ''}</header>${l.length ? `<ul>${l.map(rij).join('')}</ul>` : '<p class="mut">Nog geen doel.</p>'}</section>`).join('')}</div>
+  const rij = x => { const st = steps(x.id), dn = st.filter(i => i.done).length, tel = telD(x), f = tel ? Math.min(1, (+x.tg.nu || 0) / x.tg.tot) : st.length ? dn / st.length : 0;
+    return `<li><button class="dlr" id="dd_${esc(x.id)}" data-a="pedit" data-id="${esc(x.id)}"><span class="dlt"><b>${esc(x.n)}</b><i class="pst ${esc(x.s || 'later')}">${PSN[x.s] || 'Later'}</i></span><small>${x.goal ? esc(x.goal) : 'Vul in wanneer dit klaar is'}</small></button>${tel || st.length ? `<div class="bar thin"><i style="width:${f * 100}%"></i></div>` : ''}${tel || st.length || x.by ? `<div class="dlv"><span>${[tel || (st.length ? `${dn} van ${st.length} stappen klaar` : ''), x.by ? `uiterlijk ${nice(x.by)} ${x.by.slice(0, 4)}` : ''].filter(Boolean).join(', ')}</span>${tel ? stapT(x) : ''}</div>` : ''}</li>`; };
+  const L = [...tops(), { id: '', n: 'Overig' }].map(x => [x, subsV(x.id)]).filter(([x, l]) => l.length || x.id), ps = projs(), nu = ps.filter(x => x.s === 'nu').length, bs = S.meta.basis || {}, met = ps.filter(x => x.b), vol = L.filter(([, l]) => l.length), open = vol.length && vol.every(([x]) => openB['d_' + x.id]);
+  const kaart = ([x, l]) => { const k = esc(x.id), full = !!openB['d_' + x.id], kop = `${pic(x)}<span><b>${esc(x.n)}</b>`;
+    if (!l.length) return `<section class="card topc dlc"><button class="ph" id="dn_${k}" data-a="dnew" data-id="${k}">${kop}<small>Nog geen doel</small></span><em class="dla">${IC.add}Doel</em></button></section>`;
+    return `<section class="card topc dlc ${full ? 'open' : ''}" style="--pc:${hex(x.kl)}"><button class="ph" id="do_${k}" data-a="dopen" data-id="${k}" aria-expanded="${full}">${kop}<small>${full ? cnt(l.length, 'doel', 'doelen') : esc(l.map(y => y.n).join(', '))}</small></span>${full ? '' : `<em aria-label="${cnt(l.length, 'doel', 'doelen')}">${l.length}</em>`}${CHEV}</button>${full ? `<ul>${l.map(rij).join('')}</ul>${x.id ? `<button class="btn" id="dn_${k}" data-a="dnew" data-id="${k}">Doel toevoegen</button>` : ''}` : ''}</section>`; };
+  return `<div class="jkop" id="dpp"><p>${cnt(ps.length, 'doel', 'doelen')}, ${nu} nu bezig. Tik op een doel om het aan te passen.</p><button class="btn t" id="dalle" data-a="dalle" data-v="${open ? '' : 1}">${open ? 'Sluit alles' : 'Open alles'}</button></div><div class="pg">${L.map(kaart).join('')}</div>
   ${Object.keys(bs).length || met.length ? `${foldB('basis', 'Waar komen deze doelen vandaan?')}${openB.basis ? `<section class="card" id="bss"><ul class="bsl">${[...Object.values(bs).map(v => [v[0], v[1]]), ...met.map(x => [x.n, x.b])].map(([a, b]) => `<li><b>${esc(a)}</b><small>${esc(b)}</small></li>`).join('')}</ul></section>` : ''}` : ''}`;
 }
 const kies = e => { for (const k of e.parentNode.children) k.setAttribute('aria-pressed', k === e); };
@@ -451,24 +454,46 @@ function maandcheck(t) {
   const k = t.slice(0, 7), m = +k.slice(5) - 1, gd = (S.meta.mc || {})[k], vlg = mPlus(k, 1) + '-01';
   if (k < '2027-01') return '<p class="mut rbt">Eerste maandcheck: vr 1 jan. Hier pas je je doelen aan.</p>';
   if (gd) return `<p class="rbt ok">${TICK}Maandcheck ${ML[m]} gedaan op ${nice(gd)}. Volgende: ${nice(vlg)}.</p>`;
-  const rij = (ok, n, x) => `<li><span class="${ok ? 'ok' : ''}">${ok ? TICK : ''}${n}</span>${x}</li>`, knop = (l, d) => `<button class="btn t" data-a="look" data-q="${d}">${l}</button>`;
-  return `<section class="card" id="mck"><header><h2>Maandcheck ${ML[m]}</h2><span class="mut">ongeveer ${m % 3 ? 5 : 15} min</span></header><ul class="rbl">${rij((S.meta.invest || {})[k], 'Inleg afvinken', knop('Naar inleg', '#m' + m))}${rij((S.meta.whl || {})[k], 'Levenswiel bijwerken', knop('Naar wiel', '#wielk'))}${rij(false, 'Doelen: houden, lager of hoger', knop('Bekijk', '#dl_tr'))}${m % 3 ? '' : rij(false, 'Kwartaal: loop je projecten langs', '<a class="btn t" href="#projecten">Projecten</a>')}</ul><button class="btn p" id="mckb" data-a="mck">Maandcheck klaar</button></section>`;
+  const rij = (ok, n, x) => `<li><span class="mcs ${ok ? 'ok' : ''}">${ok ? TICK : '<i class="rgo" aria-label="nog open"></i>'}<span>${n}</span></span>${x}</li>`, knop = (l, d) => `<button class="btn t" data-a="look" data-q="${d}">${l}</button>`;
+  return `<section class="card" id="mck"><header><h2>Maandcheck ${ML[m]}</h2><span class="mut">ongeveer ${m % 3 ? 5 : 15} min</span></header><ul class="rbl">${rij((S.meta.invest || {})[k], 'Inleg afvinken', knop('Naar inleg', '#m' + m))}${rij((S.meta.whl || {})[k], 'Levenswiel bijwerken', knop('Naar wiel', '#wielk'))}${rij(!!S.items[(S.meta.wf || {})[k]?.id], 'Eén gebied kiezen, één actie plannen', knop(S.items[(S.meta.wf || {})[k]?.id] ? 'Bekijk' : 'Kies', '#wfk'))}${rij(false, 'Doelen: houden, lager of hoger', knop('Bekijk', '#dl_tr'))}${m % 3 ? '' : rij(false, 'Kwartaal: loop je projecten langs', '<a class="btn t" href="#projecten">Projecten</a>')}</ul><button class="btn p" id="mckb" data-a="mck">Maandcheck klaar</button></section>`;
 }
+/* ---------- van levenswiel naar actie ----------
+   Eén gebied per maand, één actie in de planning. De acties staan in de gegevens (meta.wact), niet in de code. Vóór 2027 kies je alvast voor januari. */
+const wfK = () => { const k = today().slice(0, 7); return k < '2027-01' ? '2027-01' : k; };
+const laag = v => { const m = Math.min(...v); return WH.filter((_, i) => v[i] === m); };
+const wfPlek = x => plekken({ m: x.m || 30, tm: x.tm || null }, [])[0];
+function wfKaart() {
+  const k = wfK(), v = wheel(), c = n => v[WH.indexOf(n)], f = (S.meta.wf || {})[k], M = ML[+k.slice(5) - 1], pm = mPlus(k, -1), pf = (S.meta.wf || {})[pm], klaar = (S.meta.whl || {})[k] || today() < '2027-01-01', it = f?.id && S.items[f.id];
+  const oud = pf && (S.meta.whl || {})[k] ? `<p class="wfo">In ${ML[+pm.slice(5) - 1]} koos je <b>${esc(pf.k)}</b>. Je cijfer ${c(pf.k) === pf.v ? `bleef ${pf.v}` : `ging van ${pf.v} naar <b>${c(pf.k)}</b>`}.</p>` : '';
+  const kop = (n, sub) => `<section class="card yc wfk full" id="wfk"><header><div><h2>${n}</h2><span class="mut">${sub}</span></div></header>${oud}`;
+  if (!S.meta.wheel) return kop('Van cijfer naar actie', 'Vul eerst je levenswiel in. Daarna kies je hier één gebied.') + '</section>';
+  if (!klaar) return kop('Klopt je wiel nog?', `Werk je cijfers bij voor ${M}. Daarna kies je één gebied.`) + '<div class="row"><button class="btn p" id="wsame" data-a="wsame">Cijfers kloppen nog</button><button class="btn" data-a="look" data-q="#wielk">Aanpassen</button></div></section>';
+  if (!f) { const l = WH.map((n, i) => [n, v[i]]).sort((a, b) => a[1] - b[1]), t = openB.wfa ? l : l.slice(0, Math.max(4, laag(v).length));
+    return kop('Wat wil je verbeteren?', `Kies één gebied voor ${M}. De laagste staan bovenaan.`) + `<div class="wfg">${t.map(([n, x]) => `<button class="tl" id="wf_${n}" data-a="wfk" data-k="${n}"><b>${n}</b><span class="num">${x}</span></button>`).join('')}</div>${t.length < 8 || openB.wfa ? foldB('wfa', openB.wfa ? 'Toon alleen de laagste' : 'Toon alle gebieden') : ''}</section>`; }
+  if (it) return kop(`${esc(f.k)} in ${M}`, `Cijfer bij de start: ${f.v}`) + `<ul>${itemRow({ id: f.id, ...it }, '', true)}</ul><p class="mut">${it.done ? 'Actie gedaan. ' : ''}Bij de volgende maandcheck zie je of je cijfer is veranderd.</p><button class="btn t" id="wfx" data-a="wfx">Kies een ander gebied</button></section>`;
+  const l = arr((S.meta.wact || {})[f.k]);
+  return kop(`${esc(f.k)}: kies één actie`, `Je cijfer is ${f.v}. Eén kleine stap is genoeg.`) + `${l.length ? `<ul class="wfa">${l.map((x, i) => { const p = wfPlek(x); return `<li><div><b>${esc(x.t)}</b><small>${esc(x.why)}</small></div><button class="btn ${i ? '' : 'p'}" id="wfp${i}" data-a="wfp" data-i="${i}">Plan ${p ? `${nice(p.d)} ${p.tm}` : 'in'}</button></li>`; }).join('')}</ul>` : ''}<div class="wfe"><input type="text" id="wf_e" value="${esc(F.wf_e || '')}" maxlength="60" placeholder="Of bedenk zelf iets" aria-label="Eigen actie" autocomplete="off"><button class="btn" id="wfeb" data-a="wfp" data-i="-1">Plan in</button></div><button class="btn t" id="wfx" data-a="wfx">Kies een ander gebied</button></section>`;
+}
+/* Doelen heeft drie delen; een verwijzing opent vanzelf het goede deel */
+let jv = 'jaar';
+const JT = q => ['#wielk', '#radar', '#wfk'].includes(q) ? 'wiel' : ['#dl_tr', '#mck'].includes(q) || /^#m\d+$/.test(q) ? 'jaar' : q === '#dpp' ? 'proj' : '';
 function vYear() {
   const t = today(), p = P(), cur = mon(t), wks = Array.from({ length: 52 }, (_, i) => add(JW1, i * 7)), sum = wks.reduce((a, w) => a + trainWk(w), 0), tot = wks.reduce((a, w) => a + doelWk(w), 0), af = wks.filter(w => w < cur), moet = af.reduce((a, w) => a + doelWk(w), 0), had = af.reduce((a, w) => a + trainWk(w), 0);
   const inv = S.meta.invest || {}, ms = Array.from({ length: 12 }, (_, i) => '2027-' + p2(i + 1)), im = ms.filter(m => inv[m]), eur = im.reduce((a, m) => a + (Number(inv[m]) > 1 ? Number(inv[m]) : 0), 0), mis = ms.filter(m => m < t.slice(0, 7) && !inv[m]);
-  const h0 = p.habits[0], rw = rustWk(cur), rd = rustD(), over = 7 - dow(t) + ((day(t).h || {})[h0?.id] ? 0 : 1), v = wheel(), low = WH[v.indexOf(Math.min(...v))];
+  const h0 = p.habits[0], rw = rustWk(cur), rd = rustD(), over = 7 - dow(t) + ((day(t).h || {})[h0?.id] ? 0 : 1), v = wheel();
   const mijl = arr(S.meta.mijl).filter(x => x.d > t);
-  return `<div class="hero sub nav"><h1>Doelen</h1><button class="btn" id="dnw" data-a="dnew">Nieuw doel</button></div>
-  ${maandcheck(t)}${misKaart()}
+  const sp = tops().find(x => /sport/i.test(x.n)), fi = tops().find(x => /financ/i.test(x.n)), kop = (pc, n, sub, stap) => `<header>${pic(pc)}<div><h2>${n}</h2><span class="mut">${sub}</span></div>${stap}</header>`, balk = (a, b) => `<div class="bar thin"><i style="width:${b ? Math.min(100, a / b * 100) : 0}%"></i></div>`;
+  const jaar = () => `${maandcheck(t)}${misKaart()}
   <div class="yr">
-  <section class="card yc" id="dl_tr"><header><div><h2>Trainen</h2><span class="mut" data-n="dt">${p.train} per week</span></div>${stapB('dtr', 'dtr', 1, 1, p.train, 'Trainingen per week')}</header><div class="row sp"><p class="num big"><span data-n="ys">${sum}</span><small> / ${tot} dit jaar</small></p>${t < JW1 ? koers(0, 'Start ma 4 jan') : had >= moet ? koers(1, 'Op koers') : koers(0, `${moet - had} achter`)}</div>
-  ${mijl.map(x => { const f = mon(x.d), n = doelWk(f), o = Math.max(3, p.train), wn = wks.filter(w => w >= f).length; return `<div class="rbm"><p>${esc(x.t)} op ${nice(x.d)}. Daarna nog ${wn} weken. Welk doel past dan?</p><div class="tog" style="--k:${o}">${Array.from({ length: o }, (_, i) => `<button id="ml${i}" data-a="dml" data-d="${f}" data-v="${i + 1}" aria-pressed="${n === i + 1}">${i + 1}</button>`).join('')}</div></div>`; }).join('')}</section>
-  ${h0 ? `<section class="card yc" id="dl_ru"><header><div><h2>Rust</h2><span class="mut">${esc(shortN(h0.n))}, ${rd} dagen per week</span></div>${stapB('dru', 'dru', 1, 1, rd, 'Dagen rust per week')}</header><div class="row sp"><p class="num big"><span data-n="rw">${rw}</span><small> / ${rd} deze week</small></p>${rw >= rd ? koers(1, 'Gehaald') : rw + over >= rd ? koers(1, 'Op koers') : koers(0, 'Niet meer haalbaar')}</div></section>` : ''}
-  <section class="card yc full"><header><div><h2>Beleggen</h2><span class="mut">€ ${Number(p.amount || 0).toLocaleString('nl-NL')} per maand</span></div>${stapB('dge', 'dge', 0, 25, +p.amount || 0, 'Bedrag per maand')}</header><div class="row sp"><p class="num big"><span data-n="yi">${im.length}</span><small> / 12 maanden</small></p>${t < '2027-01-01' ? koers(0, 'Start in januari') : mis.length ? koers(0, `${cnt(mis.length, 'maand', 'maanden')} open`) : koers(1, 'Op koers')}</div><div class="months">${ms.map((m, i) => `<button id="m${i}" data-a="invest" data-m="${m}" aria-pressed="${!!inv[m]}">${MN[i]}</button>`).join('')}</div><p class="mut"><span data-n="eur">€ ${eur.toLocaleString('nl-NL')} ingelegd</span>. Met dit bedrag eindig je op € ${(eur + (12 - im.length) * (+p.amount || 0)).toLocaleString('nl-NL')}.</p></section>
-  </div>${doelen()}<div class="yr">
-  <section class="card yc full" id="wielk"><header><div><h2>Levenswiel</h2><span class="mut" id="wl">${S.meta.wheel ? 'Laagste: ' + low : 'nog niet ingevuld, alles staat op 5'}</span></div></header><div class="g2 mid"><div id="rd">${radar(v)}</div><div class="${openB.wiel ? 'wo' : ''}">${foldB('wiel', 'Cijfers aanpassen')}<div class="sls">${WH.map((k, i) => `<div class="sl"><span>${k}</span><input type="range" id="w${i}" min="1" max="10" value="${v[i]}" style="--v:${((v[i] - 1) / 9 * 100).toFixed(1)}" data-w="${i}" aria-label="${k}"><output id="o${i}">${v[i]}</output></div>`).join('')}</div></div></div></section></div>
-  <button class="fold rbn" data-a="settings"><span>Gewoontes en werkdagen aanpassen</span>${CHEV}</button><a class="fold rbn" href="#terugblik"><span>Terugkijken naar je cijfers</span>${CHEV}</a>`;
+  <section class="card yc dgk" id="dl_tr">${kop(sp || { ic: 'sport' }, 'Trainen', `<span data-n="dt">${p.train} per week</span>`, stapB('dtr', 'dtr', 1, 1, p.train, 'Trainingen per week'))}<div class="row sp"><p class="num big"><span data-n="ys">${sum}</span><small> van ${tot} dit jaar</small></p>${t < JW1 ? koers(0, 'Start ma 4 jan') : had >= moet ? koers(1, 'Op koers') : koers(0, `${moet - had} achter`)}</div>${balk(sum, tot)}
+  ${mijl.map(x => { const f = mon(x.d), n = doelWk(f), o = Math.max(3, p.train), wn = wks.filter(w => w >= f).length; return `<div class="rbm"><p>${esc(x.t)} op ${nice(x.d)}. Daarna nog ${wn} weken. Hoe vaak per week past dan?</p><div class="tog" style="--k:${o}">${Array.from({ length: o }, (_, i) => `<button id="ml${i}" data-a="dml" data-d="${f}" data-v="${i + 1}" aria-pressed="${n === i + 1}">${i + 1}</button>`).join('')}</div></div>`; }).join('')}</section>
+  ${h0 ? `<section class="card yc dgk" id="dl_ru">${kop({ ic: 'maan', kl: '#8ea6ff' }, 'Rust', `${esc(shortN(h0.n))}, ${rd} dagen per week`, stapB('dru', 'dru', 1, 1, rd, 'Dagen rust per week'))}<div class="row sp"><p class="num big"><span data-n="rw">${rw}</span><small> van ${rd} deze week</small></p>${rw >= rd ? koers(1, 'Gehaald') : rw + over >= rd ? koers(1, 'Op koers') : koers(0, 'Niet meer haalbaar')}</div>${balk(rw, rd)}</section>` : ''}
+  <section class="card yc dgk full">${kop(fi || { ic: 'munten' }, 'Beleggen', `€ ${Number(p.amount || 0).toLocaleString('nl-NL')} per maand`, stapB('dge', 'dge', 0, 25, +p.amount || 0, 'Bedrag per maand'))}<div class="row sp"><p class="num big"><span data-n="yi">${im.length}</span><small> van 12 maanden</small></p>${t < '2027-01-01' ? koers(0, 'Start in januari') : mis.length ? koers(0, `${cnt(mis.length, 'maand', 'maanden')} open`) : koers(1, 'Op koers')}</div><div class="months">${ms.map((m, i) => `<button id="m${i}" data-a="invest" data-m="${m}" aria-pressed="${!!inv[m]}">${MN[i]}</button>`).join('')}</div><p class="mut"><span data-n="eur">€ ${eur.toLocaleString('nl-NL')} ingelegd</span>. Met dit bedrag eindig je op € ${(eur + (12 - im.length) * (+p.amount || 0)).toLocaleString('nl-NL')}.</p></section>
+  </div><button class="fold rbn" data-a="settings"><span>Gewoontes en werkdagen aanpassen</span>${CHEV}</button>`;
+  const lg = laag(v), wiel = () => `<div class="yr"><section class="card yc full" id="wielk"><header><div><h2>Levenswiel</h2><span class="mut" id="wl">${S.meta.wheel ? `Laagste (${Math.min(...v)}): ${lg.join(', ')}` : 'nog niet ingevuld, alles staat op 5'}</span></div></header><div class="g2 mid"><div id="rd">${radar(v)}</div><div class="${openB.wiel ? 'wo' : ''}">${foldB('wiel', 'Cijfers aanpassen')}<div class="sls">${WH.map((k, i) => `<div class="sl"><span>${k}</span><input type="range" id="w${i}" min="1" max="10" value="${v[i]}" style="--v:${((v[i] - 1) / 9 * 100).toFixed(1)}" data-w="${i}" aria-label="${k}"><output id="o${i}">${v[i]}</output></div>`).join('')}</div></div></div></section>${wfKaart()}</div><a class="fold rbn" href="#terugblik"><span>Terugkijken naar je cijfers</span>${CHEV}</a>`;
+  return `<div class="hero sub nav"><h1>Doelen</h1><button class="btn" id="dnw" data-a="dnew">Nieuw doel</button></div>
+  <div class="strips one"><div class="seg vt rb3" role="group" aria-label="Onderdeel">${[['jaar', 'Dit jaar'], ['proj', 'Per project'], ['wiel', 'Levenswiel']].map(([k, n]) => `<button id="jv_${k}" data-a="jv" data-v="${k}" aria-pressed="${jv === k}">${n}</button>`).join('')}</div></div>
+  ${jv === 'proj' ? doelen() : jv === 'wiel' ? wiel() : jaar()}`;
 }
 
 /* ---------- terugblik: kijkt achterom ---------- */
@@ -589,7 +614,7 @@ function taakB() {
     <div class="tkt"><h2>${esc(x.t)}</h2>${wie ? `<p class="mut">${wie}</p>` : ''}${af ? `<p class="ok">${TICK}Gedaan</p>` : ''}</div>
     ${h?.ok && h.r && !af ? `<div class="grp antw">${blok('Antwoord op je vraag', h.r)}</div>` : ''}
     ${x.why ? `<div class="grp">${blok('Waarom', x.why)}</div>` : ''}
-    ${sp.length ? `<div class="grp stps"><p class="tkh"><span>Stappen</span>${x.rep ? '' : `<span class="mut">${sp.filter(s => s.ok).length} van ${sp.length}</span>`}</p>${sp.map((s, n) => `<div class="tks${s.ok ? ' af' : ''}">${x.rep ? `<p>${n + 1}. ${esc(s.t)}</p>` : `<button type="button" id="sp${n}" data-a="stap" data-n="${n}" role="checkbox" aria-checked="${!!s.ok}"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7.500-9"/></svg></i><span>${esc(s.t)}</span></button>`}${stapU(s, x) && !s.ok ? `<a class="btn t" href="${esc(stapU(s, x))}" target="_blank" rel="noopener">${safe(s.u) ? 'Openen' : 'Open chat'}</a>` : ''}</div>`).join('')}</div>` : ''}
+    ${sp.length ? `<div class="grp stps"><p class="tkh"><span>Stappen</span>${x.rep ? '' : `<span class="mut">${sp.filter(s => s.ok).length} van ${sp.length}</span>`}</p>${sp.map((s, n) => `<div class="tks${s.ok ? ' af' : ''}">${x.rep ? `<p>${n + 1}. ${esc(s.t)}</p>` : `<button type="button" id="sp${n}" data-a="stap" data-n="${n}" role="checkbox" aria-checked="${!!s.ok}"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7.500-9"/></svg></i><span>${esc(s.t)}</span></button>`}${s.q && TABS.includes(s.q.split(' ')[0]) && !s.ok ? `<button class="btn t" type="button" id="sq${n}" data-a="stapg" data-n="${n}">Openen</button>` : stapU(s, x) && !s.ok ? `<a class="btn t" href="${esc(stapU(s, x))}" target="_blank" rel="noopener">${safe(s.u) ? 'Openen' : 'Open chat'}</a>` : ''}</div>`).join('')}</div>` : ''}
     ${x.kl || x.n ? `<div class="grp">${blok('Klaar als', x.kl)}${blok('Omschrijving', x.n)}</div>` : ''}
     ${af ? '' : `<div class="grp">${h && !h.ok ? `<div class="nt"><span class="ok">${TICK}Vraag verstuurd</span><p class="mut">${h.x ? esc(h.x) + '<br>' : ''}Je antwoord komt ${antwAt(h.at)} in dit scherm. Je krijgt ook een melding.</p></div>` : openB.hulpt ? `<div class="nt tkq"><label for="hlpt">Wat is onduidelijk? Leeg laten mag.</label><textarea id="hlpt" rows="2"></textarea><button class="btn" type="button" id="hlpb" data-a="hulpt" data-v="1">Verstuur</button></div>` : `<button class="fr" type="button" id="hlpo" data-a="hulpt"><span>Ik snap dit niet</span><span class="mut">${h?.ok ? 'stel nog een vraag' : 'stel een vraag'}</span></button>`}</div>`}
     <div class="tkv"><button class="btn${af ? '' : ' p'}" type="button" id="tk_g" data-a="tkg">${af ? 'Toch niet klaar' : 'Gedaan'}</button>${af ? '' : x.rep ? (d ? '<button class="btn" type="button" data-a="skip">Sla over</button>' : '') : `<button class="btn" type="button" id="tk_m" data-a="tkm">${later ? 'Dag later' : 'Morgen'}</button>`}${TABS.includes(x.go) && !af ? '<button class="btn" type="button" id="tk_go" data-a="tkgo">Openen</button>' : ''}${u && !af ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">Openen</a>` : ''}</div></form>`;
@@ -712,7 +737,7 @@ const BUSY = /vrij ?houden|vakantie|weekend weg/i;
 function plekken(x, vast) {
   const t = today(), n = new Date(), nowM = n.getHours() * 60 + n.getMinutes() + 90, len = tlen(x), out = [], max = x.by && x.by >= t ? Math.min(13, diff(t, x.by)) : 13;
   for (let i = 0; i <= max; i++) {
-    const d = add(t, i), work = P().work.includes(dow(d)) && !isOff(d), straf = FEEST.has(d) || evsOn(d).some(e => !e.tm && BUSY.test(e.t)) ? 240 : 0;
+    const d = add(t, i), work = P().work.includes(dow(d)) && !isOff(d), straf = FEEST.has(d) || /-12-(24|31)$/.test(d) || evsOn(d).some(e => !e.tm && BUSY.test(e.t)) ? 240 : 0;
     const B = [...occ(d, x.id), ...vast.filter(v => v.d === d)], p = x.tm ? Math.round(mins(x.tm) / 15) * 15 : work ? 1140 : 600, c = [p]; for (let m = 480; m + len <= 1290; m += 30) if (m !== p) c.push(m);
     const vrij = c.sort((a, b) => Math.abs(a - p) - Math.abs(b - p) || a - b).filter(m => m + len <= 1440 && (i || m >= nowM) && !(work && m < WORKH[1] && m + len > WORKH[0]) && B.every(b => { const g = gapFor({ loc: '' }, b); return m >= b.z + g || m + len + g <= b.s; }));
     const m1 = vrij[0], m2 = vrij.find(m => Math.abs(m - m1) >= 120); // hooguit twee momenten per dag
@@ -856,6 +881,12 @@ const A = {
     if (vol) { kort(ed.id); toast('Alle stappen klaar. Taak afgevinkt.'); } taakV();
   },
   tkg: () => { const { id, d } = ed, was = isDone(S.items[id], d); A.item({ id, d }); if (was) return taakV(); $('#dlg').close(); toast('Gedaan.', () => { A.item({ id, d }); draw(true); }); },
+  /* stap die binnen de app wordt gedaan: q = 'tab #onderdeel' */
+  stapg: b => {
+    const [g, q] = arr(S.items[ed.id].sp)[+b.n].q.split(' '); $('#dlg').close();
+    if (g === 'terugblik') { rvV = 'week'; rvM = mon(today()); openB.rvq = true; } if (q === '#wielk') openB.wiel = true; if (g === 'jaar') jv = JT(q) || jv;
+    go(g, () => { draw(true); setTimeout(() => { look(q || 'h1'); const e = q && $(q); if (e && !Motion.off) e.animate([{ boxShadow: '0 0 0 3px #fff' }, { boxShadow: '0 0 0 3px #fff', offset: .6 }, { boxShadow: '0 0 0 3px #fff0' }], { duration: 1600 }); }, 60); }); return false;
+  },
   tkgo: () => { const g = S.items[ed.id].go; $('#dlg').close(); if (g === 'terugblik') { rvV = 'week'; rvM = mon(today()); openB.rvq = true; } go(g); return false; },
   tkm: () => {
     const id = ed.id, o = S.items[id], t = today(), d = add(o.d && o.d > t ? o.d : t, 1), lap = o.tm && occ(d, id).find(q => mins(o.tm) < q.z && mins(o.tm) + tlen(o) > q.s);
@@ -870,7 +901,7 @@ const A = {
     if (o.top || ed.top || !ed.pid && h === '') { const id = ed.pid || uid(); put('projects', id, { ...o, n, top: 1, ic: ed.ic || o.ic || 'map', kl: ed.kl || o.kl || PKL[0], o: o.o ?? 90 }); openB['t_' + id] = true; $('#dlg').close(); return toast('Project bewaard.'); }
     const x = { ...o, n, goal: $('#j_g').value.trim(), b: $('#j_b').value.trim(), st: $('#j_s').value.trim(), s: ed.s }, tot = +$('#j_t').value.replace(',', '.'), by = $('#j_d').value;
     if (h) x.h = h; else delete x.h; if (by) x.by = by; else delete x.by; if (tot > 0) x.tg = { nu: +$('#j_nu').value.replace(',', '.') || 0, tot, e: $('#j_e').value.trim().slice(0, 12) }; else delete x.tg;
-    put('projects', ed.pid || uid(), x); if (tab === 'projecten') openB['t_' + (h || '')] = true; $('#dlg').close(); toast('Doel bewaard.');
+    put('projects', ed.pid || uid(), x); if (tab === 'projecten') openB['t_' + (h || '')] = true; else { openB['d_' + (h || '')] = true; jv = 'proj'; } $('#dlg').close(); toast('Doel bewaard.');
   },
   pic: (b, e) => { ed.ic = b.n; kies(e); return false; }, pkl: (b, e) => { ed.kl = b.n; kies(e); return false; },
   topen: b => { openB['t_' + b.id] = !openB['t_' + b.id]; }, dnew: b => { openProj('', b.id || ''); return false; }, tnew: () => { openProj('', '', 1); return false; },
@@ -879,7 +910,16 @@ const A = {
   settings: () => { openSettings(); return false; }, close: () => { $('#dlg').close(); return false; },
   wk: b => { wkM = +b.n ? add(wkM, +b.n) : mon(today()); }, rv: b => { if (rvV === 'week') { rvM = +b.n ? add(rvM, b.n * 7) : mon(today()); leegF(); } else if (rvV === 'maand') rvA = +b.n ? mPlus(rvA, +b.n) : today().slice(0, 7); else rvJ += +b.n; rvB = null; },
   rvv: b => { rvV = b.v; rvB = null; }, rvk: b => { rvK = b.k; }, rvb: b => { rvB = +b.n; },
-  look: b => { if (b.q === '#wielk') openB.wiel = true; setTimeout(() => look(b.q)); },
+  look: b => { if (b.q === '#wielk') openB.wiel = true; jv = JT(b.q) || jv; setTimeout(() => look(b.q)); },
+  jv: b => { jv = b.v; }, dopen: b => { openB['d_' + b.id] = !openB['d_' + b.id]; }, dalle: b => { for (const x of [...tops(), { id: '' }]) openB['d_' + x.id] = !!b.v; },
+  wsame: () => { put('meta', 'whl', { ...(S.meta.whl || {}), [wfK()]: Object.fromEntries(WH.map((k, i) => [k, wheel()[i]])) }); toast('Cijfers bewaard.'); },
+  wfk: b => { put('meta', 'wf', { ...(S.meta.wf || {}), [wfK()]: { k: b.k, v: wheel()[WH.indexOf(b.k)] } }); openB.wfa = false; setTimeout(() => look('#wfk')); },
+  wfx: () => { const o = S.meta.wf, k = wfK(), i = o[k]?.id, oi = i && S.items[i], n = { ...o }; delete n[k]; if (oi && !oi.done) put('items', i, null); put('meta', 'wf', Object.keys(n).length ? n : null); if (oi && !oi.done) toast('Actie uit je planning gehaald.', () => { put('items', i, oi); put('meta', 'wf', o); }); },
+  wfp: b => {
+    const k = wfK(), o = S.meta.wf, f = o[k], l = arr((S.meta.wact || {})[f.k]), e = $('#wf_e').value.trim(); if (+b.i < 0 && !e) { $('#wf_e').focus(); return false; }
+    const { tm, ...x } = +b.i < 0 ? { t: e, m: 30, p: l[0]?.p, why: `Je koos ${f.k} om te verbeteren.` } : l[+b.i], v = wfPlek({ ...x, tm }), id = uid(), i = { ...x, c: Date.now(), d: v?.d || add(today(), 1), tm: v?.tm || null, rep: null }; if (!i.p) delete i.p;
+    delete F.wf_e; put('items', id, i); put('meta', 'wf', { ...o, [k]: { ...f, id } }); toast(`Ingepland: ${nice(i.d)}${i.tm ? ' ' + i.tm : ''}.`, () => { put('items', id, null); put('meta', 'wf', o); }); remind();
+  },
   std: b => { stD = b.d; }, plater: b => { const o = S.projects[b.id]; put('projects', b.id, { ...o, s: 'later' }); toast(`${o.n} staat op Later. De stappen blijven gepland.`, () => put('projects', b.id, o)); },
   dtr: b => { const o = S.meta.profile; setTrain(Math.min(7, Math.max(1, P().train + +b.v))); toast(`Doel: ${P().train} per week, vanaf deze week.`, () => put('meta', 'profile', o)); },
   dml: b => { const o = S.meta.profile; setTrain(+b.v, b.d); toast(`Vanaf ${nice(b.d)}: ${b.v} per week.`, () => put('meta', 'profile', o)); },
@@ -962,7 +1002,7 @@ for (const k of ['change', 'input']) document.addEventListener(k, ev => { if ($(
 $('#dlg').addEventListener('click', ev => { if (ev.target.matches('.pil>input') && matchMedia('(hover:hover)').matches) try { ev.target.showPicker(); } catch {} });
 document.addEventListener('input', ev => {
   const e = ev.target;
-  if (e.dataset.w) { const w = {}; WH.forEach((k, i) => { w[k] = +$('#w' + i).value; $('#o' + i).textContent = w[k]; $('#w' + i).style.setProperty('--v', (w[k] - 1) / 9 * 100); }); $('#rd').innerHTML = radar(Object.values(w)); $('#wl').textContent = 'Laagste: ' + WH[Object.values(w).indexOf(Math.min(...Object.values(w)))]; }
+  if (e.dataset.w) { const w = {}; WH.forEach((k, i) => { w[k] = +$('#w' + i).value; $('#o' + i).textContent = w[k]; $('#w' + i).style.setProperty('--v', (w[k] - 1) / 9 * 100); }); $('#rd').innerHTML = radar(Object.values(w)); $('#wl').textContent = `Laagste (${Math.min(...Object.values(w))}): ${laag(Object.values(w)).join(', ')}`; }
   else if ($('#app').contains(e) && e.id) F[e.id] = e.value;
 });
 document.addEventListener('change', ev => { if (ev.target.dataset.w) { const w = {}; WH.forEach((k, i) => { w[k] = +$('#w' + i).value; }); put('meta', 'wheel', w); put('meta', 'whl', { ...(S.meta.whl || {}), [today().slice(0, 7)]: w }); } });
@@ -1069,7 +1109,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && re
    Balk krimpt en zweeft (zie boven). Groeit uit tot menu met zoeken onderaan, lade die de pagina opzij duwt, vegen, vasthouden, titel die inklapt.
    Vegen naar rechts is altijd terug: eerst wat open staat, anders het vorige tabblad, en vanaf Vandaag de lade. */
 const go = (t, f) => { if (tab === t) { f?.(); return; } Motion.touch(); try { history.pushState(null, '', '#' + t); route(); f?.(); } catch { location.hash = t; setTimeout(() => f?.(), 80); } };
-const look = sel => { const e = $(sel); if (!e) return; e.scrollIntoView({ block: 'center', behavior: Motion.off ? 'auto' : 'smooth' }); if (e.matches('textarea,input')) e.focus({ preventScroll: true }); };
+const look = sel => { if (tab === 'jaar' && JT(sel) && JT(sel) !== jv) { jv = JT(sel); draw(true); } const e = $(sel); if (!e) return; e.scrollIntoView({ block: 'center', behavior: Motion.off ? 'auto' : 'smooth' }); if (e.matches('textarea,input')) e.focus({ preventScroll: true }); };
 const run = (a, b = {}) => { Motion.touch(); if (A[a](b, document.body) !== false) draw(true); };
 const HOLD = {
   vandaag: [['Taak toevoegen', () => run('new', { d: today() })], ['Glas water erbij', () => run('water', { v: 1 })], ['Hoofd leegmaken', () => showPan('dump')], ['Nieuws', () => showPan('news')]],
