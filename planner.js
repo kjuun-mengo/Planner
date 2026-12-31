@@ -843,6 +843,9 @@ const TKW = /\b(planten|water geven|bellen|mailen|appen|sturen|versturen|betalen
 const tkKey = e => e.t.trim().toLowerCase(), oneDay = e => !e.cont && e.d === e.dl;
 const isTk = e => { if (!oneDay(e)) return false; const z = (S.meta.tk || {})[tkKey(e)]; if (z != null) return z; const sp = SPT.test(e.t); return !e.x && !NTK.test(e.t) && (sp || TKW.test(e.t)) && (!e.tm || (e.len || 60) <= (sp ? 180 : 120)); };
 const evKey = e => evsOn(e.d).filter(x => tkKey(x) === tkKey(e)).length > 1 ? tkKey(e) + '|' + (e.tm || '') : tkKey(e);
+/* code van een agenda-item voor de widget: een getal uit het willekeurige agenda-id, dus zonder naam. Zelfde rekenregel in sync/stand.py van de privé-opslag */
+const evCode = e => { let h = 2166136261; for (const c of e.i.replace(/^q:/, 'planner-') + '|' + e.d) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h.toString(36); };
+const evZet = (x, k, on) => { x.ev = Object.fromEntries([...Object.entries(x.ev || {}).filter(y => y[0] !== k), ...(on ? [[k, 1]] : [])]); };
 const evDone = e => isTk(e) && (SPT.test(e.t) ? trained().has(e.d) : !!(day(e.d).ev || {})[evKey(e)]);
 const evRow = (e, r, cls = '', [a, b, c] = pjV(projE(e))) => `<li class="it ev${a}${cls}${evDone(e) ? ' done' : ''}"${b}>${isTk(e) ? check('v' + e.i + e.d, evDone(e), `data-a="evck" data-i="${esc(e.i)}" data-d="${e.d}"`, e.t) : `<span class="evm" aria-hidden="true"><i class="${col(e.c)}"></i></span>`}${c}<button class="tx" data-a="ev" data-i="${esc(e.i)}">${esc(e.t)}<small>${evSub(e, r)}</small></button>${r && e.tm ? `<span class="rt">${esc(e.tm)}</span>` : ''}</li>`;
 const dayRows = d => [...evsOn(d).map(e => [e.tm || '00', evRow(e, 1)]), ...itemsOn(d).map(i => [i.tm || '99', itemRow(i, d, false, 1)])].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join('');
@@ -1026,7 +1029,7 @@ const A = {
       if (evDone(e) && !day(b.d).trained) return toast('Deze training komt uit Hevy en blijft staan.');
       kort(b.i); return setDay(b.d, x => { x.trained = !x.trained; x.hs = { ...x.hs, train: after(x.hs?.train) }; });
     }
-    kort(b.i); const k = evKey(e), on = !evDone(e); setDay(b.d, x => { x.ev = Object.fromEntries([...Object.entries(x.ev || {}).filter(y => y[0] !== k), ...(on ? [[k, 1]] : [])]); });
+    kort(b.i); const k = evKey(e), on = !evDone(e); const c = 'e' + evCode(e); setDay(b.d, x => { evZet(x, k, on); x.hs = { ...x.hs, [c]: after(x.hs?.[c]) }; });
   },
   item: b => { const x = S.items[b.id]; if (!x) return; kort(b.id); if (x.rep) setDay(b.d, y => { y.r = { ...y.r, [b.id]: !(y.r || {})[b.id] }; }); else mod(b.id, y => { y.done = !y.done; y.dd = y.done ? today() : null; }); },
   dump: () => {
@@ -1238,20 +1241,24 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && dr?.on) dr
 document.addEventListener('touchmove', e => { if (dr?.on) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', e => { if (dr?.on || dr?.touch) e.preventDefault(); });
 /* ---------- widget ----------
-   De widget opent de planner met #sync-v<stempel>-<dag>-g<glazen>-<letter of x+id_><0|1><stempel>-m<jaarmaand>-i<0|1><stempel>, met -leeg erachter als hij bij Hoofd leegmaken moet openen.
+   De widget opent de planner met #sync-v<stempel>-<dag>-g<glazen>-<letter, x+id_ of e+code_><0|1><stempel>-m<jaarmaand>-i<0|1><stempel>, met -leeg erachter als hij bij Hoofd leegmaken moet openen.
    De andere kant op zet de synchronisatie data.json bij de widget. */
 const WK = { r: 'rust', s: 'tel', p: 'plan', t: 'train' };
 function fromWidget(h) {
   const q = h.split('-'); if (q[0] !== 'sync') return false;
   const n36 = z => parseInt(z, 36) || 0, lim = nowMin() + 60, v = n36((q[1] || '').slice(1)); if (!/^v[0-9a-z]+$/.test(q[1] || '') || v > lim) return true;
   const fresh = v > (S.meta.widget?.v || 0); let d = null, m = null; const ch = {}, inv = { ...(S.meta.invest || {}) }; let iv = false;
-  for (const k of q.slice(2, 40)) {
+  for (const k of q.slice(2, 80)) {
     let z;
     if (/^20\d{6}$/.test(k)) { d = k.slice(0, 4) + '-' + k.slice(4, 6) + '-' + k.slice(6); if (iso(D(d)) !== d || d > today() || diff(d, today()) > 10) d = null; else ch[d] ??= JSON.parse(JSON.stringify(day(d))); m = null; }
     else if (z = k.match(/^m(20\d\d)(0[1-9]|1[0-2])$/)) { m = z[1] + '-' + z[2]; d = null; }
     else if (d && (z = k.match(/^g(n?)(\d{1,2})$/))) { if (fresh) ch[d].ww = (z[1] ? -1 : 1) * Math.min(20, +z[2]); }
     else if (d && (z = k.match(/^x([a-z0-9]{1,24})_([01])([0-9a-z]{1,7})$/))) { // gewoonte die Koen zelf heeft toegevoegd
       const id = z[1], at = n36(z[3]); if (at <= lim && P().habits.some(h => h.id === id) && at > (ch[d].hs?.[id] || 0)) { ch[d].h = { ...ch[d].h, [id]: z[2] === '1' }; ch[d].hs = { ...ch[d].hs, [id]: at }; }
+    }
+    else if (d && (z = k.match(/^e([0-9a-z]{1,7})_([01])([0-9a-z]{1,7})$/))) { // agenda-item dat een korte taak is
+      const c = 'e' + z[1], at = n36(z[3]), e = at <= lim && at > (ch[d].hs?.[c] || 0) && evsOn(d).find(e => isTk(e) && !SPT.test(e.t) && evCode(e) === z[1]);
+      if (e) { evZet(ch[d], evKey(e), z[2] === '1'); ch[d].hs = { ...ch[d].hs, [c]: at }; }
     }
     else if (z = k.match(/^([rspti])([01])([0-9a-z]{1,7})$/)) {
       const on = z[2] === '1', at = n36(z[3]); if (at > lim) continue;
