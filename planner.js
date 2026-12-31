@@ -111,7 +111,7 @@ async function connect() {
       const next = {};
       for (const x of q.docs) next[x.id] = JSON.parse(JSON.stringify(x.data()));
       for (const k of [...Object.keys(wait), ...Object.keys(busy)]) { const [cc, i] = k.split('/'); if (cc === c) { if (S[c][i]) next[i] = S[c][i]; else delete next[i]; } }
-      S[c] = next; if (c === 'cal' && ready) setTimeout(calClean);
+      S[c] = next; if (c === 'meta') heel(); if (c === 'cal' && ready) setTimeout(calClean);
       if (!q.metadata.fromCache) seen.add(c);
       if (seen.size === Object.keys(S).length && !ready) { clearTimeout(slow); open(); autoHevy(); calClean(); } else { draw(); if ((c === 'items' || c === 'meta') && $('#dlg').open && $('#tk_g') && !$('#hlpt') && S.items[ed?.id]) taakV(); } // antwoord op een vraag verschijnt in het open taakscherm
     }, () => { clearTimeout(slow); $('#app').inert = true; status('De verbinding met je gegevens is verbroken. Sluit de planner en open hem opnieuw.'); });
@@ -285,6 +285,8 @@ const bl = (h, k, l) => ngr(h, k, l.map((i, n) => {
   const f = 'nx' + k + n, o = openB[f]; return `<li class="fo"><button data-a="fold" data-k="${f}" id="${f}" aria-expanded="${!!o}"><span>${esc(i.t)}</span>${CHEV}</button>${o ? `<div class="nbd">${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}${lnk(i.u, 'Openen')}${k !== 'no' ? '' : S.items[i.id] ? `<p class="mut jdk">${S.items[i.id].done ? 'Jouw deel is klaar.' : 'Jouw deel. Al gebeurd? Vink het af.'}</p><div class="jd${S.items[i.id].done ? ' done' : ''}">${ckT('j', i.id)}<button class="tx" data-a="edit" data-id="${esc(i.id)}" data-d="${esc(S.items[i.id].d || '')}">${esc(S.items[i.id].t)}</button>${ico('verder')}</div>` : i.re ? '<p class="mut">Ik probeer het vannacht als eerste opnieuw.</p>' : ''}${k === 'no' ? chatB(S.items[i.id]?.vg?.k || i.k || i.id || i.t, 'f') : ''}</div>` : ''}</li>`;
 }));
 /* vragen van Claude: ja, nee of een eigen antwoord; de uurlijkse ronde (:22, 6 tot en met 22 uur) verwerkt het */
+/* antwoorden van Claude staan ook in meta.re ({'ans|sleutel|at' of 'nc|sleutel|at': {ok, r, …}}): dat schrijft alleen de synchronisatie, dus een nieuw bericht uit de app kan ze niet overschrijven */
+function heel() { for (const [k, v] of Object.entries(S.meta.re || {})) { const [s, i, at] = k.split('|'), m = s === 'ans' ? S.meta.ans?.[i] : arr(S.meta.nc?.[i]).find(x => String(x.at) === at); if (m && String(m.at) === at && !m.ok) Object.assign(m, v); } }
 const ansOf = i => (S.meta.ans || {})[i.k || i.t];
 /* een verwerkt antwoord lees je een keer: na het sluiten van het blok is het weg */
 let wegA = (() => { try { return JSON.parse(localStorage.aweg || '[]'); } catch { return []; } })();
