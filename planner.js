@@ -276,7 +276,7 @@ let rdN = (() => { try { return JSON.parse(localStorage.nread || '[]'); } catch 
 const nkey = i => (S.meta.news?.at || '') + '|' + (i.u || i.t), unread = () => arr(S.meta.news?.items).filter(i => !rdN.includes(nkey(i)));
 const lees = l => { const nu = arr(S.meta.news?.items).map(nkey); rdN = [...new Set([...rdN, ...l.map(nkey)])].filter(k => nu.includes(k)); try { localStorage.nread = JSON.stringify(rdN); } catch {} };
 const bl = (h, k, l) => ngr(h, k, l.map((i, n) => {
-  const f = 'nx' + k + n, o = openB[f]; return `<li class="fo"><button data-a="fold" data-k="${f}" id="${f}" aria-expanded="${!!o}"><span>${esc(i.t)}</span>${CHEV}</button>${o ? `<div class="nbd">${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}${lnk(i.u, 'Openen')}</div>` : ''}</li>`;
+  const f = 'nx' + k + n, o = openB[f]; return `<li class="fo"><button data-a="fold" data-k="${f}" id="${f}" aria-expanded="${!!o}"><span>${esc(i.t)}</span>${CHEV}</button>${o ? `<div class="nbd">${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}${lnk(i.u, 'Openen')}${k !== 'no' ? '' : S.items[i.id] ? S.items[i.id].done ? '<p class="mut">Jouw deel is klaar.</p>' : `<button class="btn wi" data-a="edit" data-id="${esc(i.id)}">${ico('ga')}Jouw deel: ${esc(S.items[i.id].t)}</button>` : i.re ? '<p class="mut">Ik probeer het vannacht als eerste opnieuw.</p>' : ''}</div>` : ''}</li>`;
 }));
 /* vragen van Claude: ja, nee of een eigen antwoord; de uurlijkse ronde (:22, 6 tot en met 22 uur) verwerkt het */
 const ansOf = i => (S.meta.ans || {})[i.k || i.t];
@@ -286,7 +286,7 @@ const aK = i => (i.k || i.t) + '|' + ansOf(i)?.at, isWeg = i => !!ansOf(i)?.ok &
 const ruimA = () => { const l = [...arr(S.meta.night?.ask), ...arr(S.meta.eve?.ask)]; wegA = l.filter(i => ansOf(i)?.ok && (isWeg(i) || pan === 'eve')).map(aK); try { localStorage.aweg = JSON.stringify(wegA); } catch {} };
 const openQ = l => arr(l).filter(i => !ansOf(i)).length;
 /* Claude let op nieuwe vragen; lukt dat niet, dan is de uurlijkse ronde het vangnet */
-const antwAt = at => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return Date.now() - at < 10 * 6e4 && m >= 390 && m < 1370 ? 'meestal binnen een paar minuten' : rondeAt(); };
+const antwAt = at => { const n = new Date(), m = n.getHours() * 60 + n.getMinutes(); return Date.now() - at < 10 * 6e4 ? 'meestal binnen een paar minuten' : rondeAt(); };
 function rondeAt(at) { const n = at ? new Date(at) : new Date(), h = n.getHours() + (n.getMinutes() >= 20 ? 1 : 0); return h > 22 ? 'morgen rond 6.25 uur' : `rond ${Math.max(6, h)}.25 uur`; }
 function askR(l, w) {
   return arr(l).map((i, n) => { if (isWeg(i)) return '';
@@ -809,6 +809,10 @@ const totOk = () => { const a = $('#e_m').value, b = $('#e_z').value; if (!b || 
 /* Taakscherm: eerst wat je moet doen, bewerken zit achter Wijzig. Velden: why waarom, sp stappen [{t,u,ok}], kl klaar als, hulp vraag om herschrijven */
 /* noemt een stap de chat, dan hoort de link naar de projectchat (veld ch van het hoofdproject) erbij */
 const stapU = (s, x) => safe(s.u) || (/\bchat\b/i.test(s.t) ? safe((tops().find(t => new RegExp('\\bchat (van )?(project )?' + t.n.replace(/[^\w ]/g, '.'), 'i').test(s.t)) || topV(x.p))?.ch) : '');
+const vgT = {}; document.addEventListener('input', e => { if (e.target.id === 'vgx') vgT[ed.id] = e.target.value; });
+/* antwoord vastleggen; ontbreekt het, dan blijft de taak open en opent het scherm bij de vraag */
+const vgKan = id => { const x = S.items[id]; if (!x?.vg?.q || x.done || x.vg.ok) return true; const v = (vgT[id] ?? x.vg.x ?? '').trim(); if (v) { if (v !== x.vg.x) mod(id, y => { y.vg.x = v.slice(0, 600); }); delete vgT[id]; return true; }
+  if (!$('#dlg').open || ed.id !== id || !$('#vgx')) openTaak(id); setTimeout(() => $('#vgx')?.focus()); toast('Vul eerst in wat ik nodig heb. Dan ga ik verder.'); return false; };
 function taakB() {
   const { id, d } = ed, x = S.items[id]; if (!x) return ''; const af = isDone(x, d), sp = arr(x.sp), later = x.d && x.d > today(), h = x.hulp, u = safe(x.u);
   const blok = (k, t) => t ? `<div class="nt"><span>${k}</span><p class="mut">${esc(t)}</p></div>` : '';
@@ -816,6 +820,7 @@ function taakB() {
   return `<form method="dialog"><header class="kph kpt"><button class="ib" type="button" data-a="close" aria-label="Sluit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span></span><button class="ib" type="button" id="tk_w" data-a="tkw" aria-label="Wijzig">${ico('pen')}</button></header>
     <div class="tkt"><h2>${esc(x.t)}</h2>${wie ? `<p class="mut">${wie}</p>` : ''}${af ? `<p class="ok">${TICK}Gedaan</p>` : ''}</div>
     ${h?.ok && h.r && !af ? `<div class="grp antw">${blok('Antwoord op je vraag', h.r)}</div>` : ''}
+    ${x.vg ? `<div class="grp antw">${x.vg.ok ? `<div class="nt"><span>Hiermee ben ik verdergegaan</span><p class="mut">${esc(x.vg.r)}</p>${lnk(x.vg.u, 'Openen')}</div>` : blok(af ? 'Ik ga nu verder' : 'Als jij klaar bent, ga ik direct verder', x.vg.t)}${x.vg.q && !x.vg.ok ? `<div class="nt tkq"><label for="vgx">${esc(x.vg.q)}</label>${af ? `<p class="mut">${esc(x.vg.x || 'Niets ingevuld.')}</p>` : `<textarea id="vgx" rows="2" maxlength="600">${esc(vgT[id] ?? x.vg.x)}</textarea>`}</div>` : ''}</div>` : ''}
     ${x.why && !x.wd ? `<div class="grp">${blok('Waarom', x.why)}</div>` : ''}
     ${x.wd ? vooruit(vbWeek(d)) : ''}
     ${sp.length && !x.wd ? `<div class="grp stps"><p class="tkh"><span>Stappen</span>${x.rep ? '' : `<span class="mut">${sp.filter(s => s.ok).length} van ${sp.length}</span>`}</p>${sp.map((s, n) => `<div class="tks${s.ok ? ' af' : ''}">${x.rep ? `<p>${n + 1}. ${esc(s.t)}</p>` : `<button type="button" id="sp${n}" data-a="stap" data-n="${n}" role="checkbox" aria-checked="${!!s.ok}"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7.500-9"/></svg></i><span>${esc(s.t)}</span></button>`}${s.q && TABS.includes(s.q.split(' ')[0]) && !s.ok ? `<button class="btn ibt" type="button" id="sq${n}" data-a="stapg" data-n="${n}" aria-label="Open in de app">${ico('ga')}</button>` : stapU(s, x) && !s.ok ? `<a class="btn ibt" href="${esc(stapU(s, x))}" target="_blank" rel="noopener" aria-label="${/^https:\/\/wa\.me/.test(s.u || '') ? 'Open WhatsApp' : safe(s.u) ? 'Openen' : 'Open chat'}">${ico(safe(s.u) && !/^https:\/\/wa\.me/.test(s.u) ? 'uit' : 'chat')}</a>` : ''}</div>`).join('')}</div>` : ''}
@@ -1100,7 +1105,7 @@ const A = {
     }
     kort(b.i); const k = evKey(e), on = !evDone(e); const c = 'e' + evCode(e); setDay(b.d, x => { evZet(x, k, on); x.hs = { ...x.hs, [c]: after(x.hs?.[c]) }; });
   },
-  item: b => { const x = S.items[b.id]; if (!x) return; kort(b.id); if (x.rep) setDay(b.d, y => { y.r = { ...y.r, [b.id]: !(y.r || {})[b.id] }; }); else mod(b.id, y => { y.done = !y.done; y.dd = y.done ? today() : null; }); },
+  item: b => { const x = S.items[b.id]; if (!x) return; if (!vgKan(b.id)) return false; kort(b.id); if (x.rep) setDay(b.d, y => { y.r = { ...y.r, [b.id]: !(y.r || {})[b.id] }; }); else mod(b.id, y => { y.done = !y.done; y.dd = y.done ? today() : null; }); },
   dump: () => {
     const ls = ($('#dump').value || '').split('\n').map(s => s.trim()).filter(Boolean); if (!ls.length) return $('#dump').focus();
     const ids = [], out = [];
@@ -1138,10 +1143,10 @@ const A = {
   evadd: b => { const i = arr(S.meta.eve?.acts)[b.n]; if (!i) return; const id = uid(); put('items', id, { t: i.t, ...(i.why ? { why: i.why } : {}), ...(arr(i.sp).length ? { sp: arr(i.sp) } : {}), ...(i.kl ? { kl: i.kl } : {}), d: i.d || add(today(), 1), tm: i.tm || null, ...(i.tm && i.te ? { te: i.te } : {}), rep: null, done: false, c: Date.now(), ...(i.m ? { m: +i.m } : {}), ...(i.by ? { by: i.by } : {}), ...(i.p && S.projects[i.p] ? { p: i.p } : {}), ...(safe(i.u) ? { u: i.u } : {}) }); const e = JSON.parse(JSON.stringify(S.meta.eve)); e.acts[b.n].id = id; put('meta', 'eve', e); toast('Staat in je planner.'); },
   edit: b => { if (vbDlg()) terug = { id: ed.id, d: ed.d }; openTaak(b.id, b.d); return false; }, tkw: () => { openItem(ed.id, ed.d); return false; },
   stap: b => {
-    let vol; mod(ed.id, y => { const s = y.sp[b.n]; s.ok = !s.ok; vol = y.sp.every(q => q.ok); if (vol) { y.done = true; y.dd = today(); } else if (y.done) { y.done = false; y.dd = null; } });
+    let vol; mod(ed.id, y => { const s = y.sp[b.n]; s.ok = !s.ok; vol = y.sp.every(q => q.ok) && (!y.vg?.q || !!(vgT[ed.id] ?? y.vg.x ?? '').trim()); if (vol && y.vg?.q) y.vg.x = (vgT[ed.id] ?? y.vg.x).trim().slice(0, 600); if (vol) { y.done = true; y.dd = today(); } else if (y.done) { y.done = false; y.dd = null; } });
     if (vol) { kort(ed.id); toast('Alle stappen klaar. Taak afgevinkt.'); } taakV();
   },
-  tkg: () => { const { id, d } = ed, was = isDone(S.items[id], d); A.item({ id, d }); if (was) return taakV(); $('#dlg').close(); toast('Gedaan.', () => { A.item({ id, d }); draw(true); }); },
+  tkg: () => { const { id, d } = ed; if (!vgKan(id)) return false; const was = isDone(S.items[id], d); A.item({ id, d }); if (was) return taakV(); $('#dlg').close(); toast('Gedaan.', () => { A.item({ id, d }); draw(true); }); },
   /* stap die binnen de app wordt gedaan: q = 'tab #onderdeel' */
   stapg: b => {
     const [g, q] = arr(S.items[ed.id].sp)[+b.n].q.split(' '); $('#dlg').close();
