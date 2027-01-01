@@ -248,7 +248,7 @@ function openPan(k) {
 const showPan = k => { if (k === 'dump') return look('#dump'); openPan(k); draw(true); look('#pan'); };
 /* dot: true = nieuw, getal = zoveel wacht er op jou */
 const tile = (k, t, s, dot, af) => `<button class="tl${af ? ' kl' : ''}" id="tl_${k}" data-a="pan" data-k="${k}" aria-expanded="${pan === k}"><b>${t}</b><small>${s}</small>${dot > 0 && dot !== true ? `<i class="bdg" aria-label="${dot} open">${dot}</i>` : dot ? '<i class="nw" title="Nieuw"></i>' : ''}</button>`;
-const strip = (l, body) => { const i = l.findIndex(x => x[0] === pan); return !l.length ? '' : `<div class="strip${i < 0 ? '' : ' pon'}"${i < 0 ? '' : ` style="--tx:${(i + .5) / l.length * 100}%;--tw:${200 / l.length}%"`}><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${i < 0 ? '' : `<section class="pan${i ? '' : ' f'}${i === l.length - 1 ? ' l' : ''}${pan === 'night' || pan === 'eve' ? ' gl' : ''}" id="pan" aria-label="${l[i][1]}"><div class="pni">${body()}</div><button class="pnx" id="pnx" data-a="pan" data-k="${pan}"><span>${l[i][1]} sluiten</span>${CHEV}</button></section>`}</div>`; };
+const strip = (l, body) => { const i = l.findIndex(x => x[0] === pan); return !l.length ? '' : `<div class="strip${i < 0 ? '' : ' pon'}"${i < 0 ? '' : ` style="--tx:${(i + .5) / l.length * 100}%;--tw:${200 / l.length}%"`}><div class="tls" style="--n:${l.length}">${l.map(x => tile(...x)).join('')}</div>${i < 0 ? '' : `<section class="pan${i ? '' : ' f'}${i === l.length - 1 ? ' l' : ''}${pan === 'night' || pan === 'eve' || pan === 'mail' ? ' gl' : ''}" id="pan" aria-label="${l[i][1]}"><div class="pni">${body()}</div><button class="pnx" id="pnx" data-a="pan" data-k="${pan}"><span>${l[i][1]} sluiten</span>${CHEV}</button></section>`}</div>`; };
 /* wat je vandaag hebt ingezonden blijft staan, met de plek waar het terechtkwam */
 const plek = i => i.rep ? repZin(i.rep, i.rp, i.from) + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : i.d ? nice(i.d) + (i.tm ? (i.te ? ' ' : ' om ') + tms(i) : '') : 'zonder datum';
 const sent = () => all().filter(i => !i.id.startsWith('p_') && i.c && iso(new Date(i.c)) === today()).sort((a, b) => b.c - a.c);
@@ -330,14 +330,37 @@ function newsBody() {
   const l = arr(S.meta.news?.items);
   return l.length ? `<ul class="nws">${l.map((i, k) => { const o = openB['n' + k], v = !rdN.includes(nkey(i)); return `<li${v ? ' class="unr"' : ''}><button data-a="fold" data-k="n${k}" id="nb${k}" aria-expanded="${!!o}"><span>${v ? '<i class="urd" aria-label="Ongelezen"></i>' : ''}${esc(i.t)}</span><small>${[esc(i.b || ''), /^\d{4}-\d\d-\d\d$/.test(i.p || '') && nice(i.p)].filter(Boolean).join(', ')}</small></button>${o ? `<div class="nb"><p>${esc(i.s)}</p>${i.w ? `<p class="mut">${esc(i.w)}</p>` : ''}${lnk(i.u, 'Lees het artikel')}</div>` : ''}</li>`; }).join('')}</ul>${unread().length ? `<div class="row"><button class="btn wi" id="nall" data-a="nall">${ico('klaar')}Alles gelezen</button></div>` : `<p class="ok">${TICK}Alles gelezen</p>`}` : '<p class="mut">Je overzicht verschijnt hier elke ochtend rond 7.00 uur.</p>';
 }
+/* Mail. meta.mail.l = mail die aandacht vraagt, met een voorstel (vs) van Claude; alleen de synchronisatie schrijft dat.
+   meta.mlk {sleutel: {s: ok, plan of nee, at}} = door Koen afgehandeld. meta.mla {sleutel: {a: ja of anders, v, at, ...}} = zijn toestemming, met precies de ontvanger en tekst die hij zag.
+   meta.mlr {sleutel|at: {st, ok, r}} = uitgevoerd; alleen de synchronisatie schrijft dat. Zonder 'ja' gebeurt er niets */
+const mlA = i => { const a = S.meta.mla?.[i.k]; return a && a.v === (i.vs?.at || 0) ? a : null; }, mlR = i => { const a = mlA(i); return a ? S.meta.mlr?.[i.k + '|' + a.at] || null : null; };
+const mlAl = () => arr(S.meta.mail?.l).filter(i => i?.k && i.t && !S.meta.mlk?.[i.k]), mlL = () => mlAl().filter(i => !mlA(i));
+const mlZ = (k, v, d = 'mlk') => { const o = { ...(S.meta[d] || {}) }; if (v) o[k] = v; else delete o[k]; put('meta', d, o); };
+const MLP = [[1, 'Snel reageren', 'ask'], [2, 'Deze week', 'go'], [3, 'Kan wachten', 'go'], [0, 'Ter info', 'ok']];
+function mailBody() {
+  const l = mlL(), at = S.meta.mail?.at, wie = i => [esc(i.f || ''), i.at ? `${nice(iso(new Date(i.at)))}, ${hm(i.at)}` : ''].filter(Boolean).join(', ');
+  const kop = i => `<div><p>${esc(i.t)}</p><p class="mut">${wie(i)}</p>${i.by ? `<p class="npd">Uiterlijk ${nice(i.by)}</p>` : ''}${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}</div>`;
+  const vst = i => {
+    const v = i.vs, k = esc(i.k), o = openB.ml === i.k, x = openB.mla === i.k, mail = v.w === 'mail', knop = (w, t, ic, p) => `<button class="btn wi${p ? ' p' : ''}" id="m${w}_${k}" data-a="mlv" data-v="${w}" data-k="${k}"${w === 'anders' ? ` aria-expanded="${x}"` : ''}>${ico(ic)}${t}</button>`;
+    if (mail && !o) return `<div class="aw"><p class="mlz"><b>Voorstel:</b> ${esc(v.zin)}</p><button class="btn wi p" id="mo_${k}" data-a="mlb" data-k="${k}" aria-expanded="false">${ico('doc')}Bekijk de mail</button></div>`;
+    return `<div class="aw"><p class="mlz"><b>Voorstel:</b> ${esc(v.zin)}</p>${mail ? `<dl class="mlh"><dt>Aan</dt><dd>${esc(arr(v.to).join(', '))}</dd>${arr(v.cc).length ? `<dt>Cc</dt><dd>${esc(v.cc.join(', '))}</dd>` : ''}<dt>Onderwerp</dt><dd>${esc(v.ond)}</dd></dl><textarea id="mx_${k}" class="gr mlt" rows="10" aria-label="Tekst van de mail, je kunt hem aanpassen">${esc(F['mx_' + i.k] ?? v.tx)}</textarea>` : arr(v.l).length ? `<p class="mut">${esc(v.l.join(', '))}</p>` : ''}<div class="seg3 ml3">${knop('ja', mail ? 'Verstuur' : 'Akkoord', mail ? 'stuur' : 'klaar', !x)}${knop('nee', 'Niet', 'sluit')}${knop('anders', 'Anders', 'pen')}</div>${x ? `<textarea id="mla_x" rows="2" aria-label="Wat moet er anders" placeholder="Wat moet er anders?">${esc(F.mla_x ?? '')}</textarea><div class="row"><button class="btn p ibt rs" id="mla_b" data-a="mlv" data-v="x" data-k="${k}" aria-label="Stuur naar Claude">${ico('stuur')}</button></div>` : ''}</div>`;
+  };
+  const rij = i => `<li class="evk mlc">${check('ml_' + i.k, false, `data-a="mlo" data-k="${esc(i.k)}"`, (i.doe ? 'Al gedaan: ' : 'Gelezen: ') + i.t)}${kop(i)}<div class="row">${i.doe && !i.vs ? `<button class="btn wi" id="mp_${esc(i.k)}" data-a="mlp" data-k="${esc(i.k)}">${ico('plan')}Plan in</button>` : ''}${lnk(i.u, 'Open mail: ' + esc(i.t))}</div>${i.vs ? vst(i) : ''}</li>`;
+  const bez = i => { const a = mlA(i), r = mlR(i), j = a.a === 'ja'; return `<li class="evk mlc"><div><p>${esc(i.t)}</p>${r?.ok ? `<p class="ok">${TICK}${esc(r.r || 'Uitgevoerd')}</p>` : `<p class="mut">${j ? 'Akkoord gegeven' : 'Aanpassing gevraagd'} om ${hm(a.at)} uur. ${r?.st ? 'Ik ben ermee bezig.' : `Ik verwerk dit ${antwAt(a.at)}.`}</p>${j ? '' : `<p class="said">${esc(a.x)}</p>`}`}</div>${r?.ok ? `<button class="btn ibt" id="mk_${esc(i.k)}" data-a="mlo" data-k="${esc(i.k)}" aria-label="Haal weg: ${esc(i.t)}">${ico('sluit')}</button>` : r?.st ? '' : `<button class="btn wi" id="mt_${esc(i.k)}" data-a="mlt" data-k="${esc(i.k)}">${ico('terug')}Trek in</button>`}</li>`; };
+  const b = mlAl().filter(mlA), kl = b.filter(i => mlR(i)?.ok), op = b.filter(i => !mlR(i)?.ok), grp = i => MLP.some(x => x[0] === i.pr) ? i.pr : i.doe || i.vs ? 2 : 0;
+  return `${MLP.map(([n, t, ic]) => ngr(t, ic, l.filter(i => grp(i) === n).sort((x, y) => (x.by || '9').localeCompare(y.by || '9')).map(rij))).join('')}${ngr('In behandeling', 'go', op.map(bez))}${ngr('Uitgevoerd', 'ok', kl.map(bez))}${l.length || b.length ? '' : '<p class="mut">Geen mail die je aandacht vraagt.</p>'}${at ? `<p class="mut">Mail bekeken: ${nice(iso(new Date(at)))} om ${hm(at)} uur. Ik verstuur, archiveer en verwijder niets zonder jouw akkoord.</p>` : ''}`;
+}
 function outStrip(t, x) {
   /* een tegel staat er alleen als er iets open of nog ongelezen is. Wat je open hebt, blijft staan tot je het sluit */
   const { eve: e0, night: n0, news: w } = S.meta, e = e0?.d === t && e0, n = n0?.d === t && n0, l = [];
   const q = openQ(n?.ask) + openQ(e?.ask), a = (n ? nightN(n) : 0) + (e ? openQ(e.ask) + arr(e.acts).filter(i => !straks(i.id)).length : 0), g = nieuwA(n?.ask) + nieuwA(e?.ask), v = npN(), kn = klN().length, b = unread().length;
   if (a || g || pan === 'eve') l.push(['eve', 'Te regelen', q && q === a ? cnt(q, 'vraag', 'vragen') : a ? `${a} open` : g ? `${g} verwerkt` : e ? 'alles klaar' : 'niets open', new Date().getHours() >= 20 ? a : 0, !a]); /* bolletje pas vanaf 20.00 uur, tegelijk met de melding */
+  const ml = mlL().length, mb = mlAl().length - ml, mk = mlAl().filter(i => mlR(i)?.ok).length;
+  if (ml || mb || pan === 'mail') l.push(['mail', 'Mail', ml ? `${ml} open` : mk ? `${mk} uitgevoerd` : mb ? 'in behandeling' : 'bijgewerkt', ml, !ml && !mk]);
   if (v || kn || pan === 'night') l.push(['night', 'Vannacht', kn ? `${kn} klaar` : v ? cnt(v, 'klus', 'klussen') : 'niets gepland', kn, !v && !kn]);
   if (b || pan === 'news') l.push(['news', 'Nieuws', b ? `${b} nieuw` : arr(w?.items).length ? 'gelezen' : 'morgen', b, !b]);
-  return strip(l, () => pan === 'eve' ? eveBody(e, n) : pan === 'night' ? nightBody(n) : newsBody());
+  const body = () => pan === 'eve' ? eveBody(e, n) : pan === 'mail' ? mailBody() : pan === 'night' ? nightBody(n) : newsBody();
+  return l.length > 3 ? strip(l.slice(0, 2), body) + strip(l.slice(2), body) : strip(l, body); /* vier tegels: twee rijen, het blok opent onder de eigen rij */
 }
 /* agenda van vandaag: wat voorbij of al langer klaar is klapt in, de eerstvolgende licht op */
 function agenda(t) {
@@ -1160,6 +1183,20 @@ const A = {
   nwa: () => { const t = $('#nw_t').value.trim(); if (!t) { $('#nw_t').focus(); return false; } put('meta', 'nw', { l: [...nwL(), { id: uid(), t, at: Date.now() }].slice(-5) }); F.nw_t = ''; toast('Staat klaar voor vannacht.'); },
   nwx: b => { const o = S.meta.nw; put('meta', 'nw', { l: nwL().filter(i => i.id !== b.id) }); toast('Weggehaald.', () => put('meta', 'nw', o)); },
   answ: b => { const a = ansOf(arr(S.meta[b.w]?.ask)[b.n] || {}); openB.ans = b.w + b.n; F.antx = a?.x || ''; },
+  mlo: b => { const k = b.k, i = mlAl().find(x => x.k === k), t = S.items[i?.id]; if (!i) return false; mlZ(k, { s: 'ok', at: Date.now() }); if (t && !t.done) mod(i.id, y => { y.done = true; y.dd = today(); }); toast(i.doe ? 'Gedaan.' : 'Gelezen.', () => { mlZ(k); if (t && !t.done) put('items', i.id, t); }); },
+  mlb: b => { openB.ml = b.k; openB.mla = null; },
+  mlt: b => { const i = mlAl().find(x => x.k === b.k); if (!i || mlR(i)?.st) return toast('Ik ben er al mee bezig.'); mlZ(b.k, null, 'mla'); toast('Ingetrokken. Er gebeurt niets.'); },
+  /* toestemming: bewaart de ontvanger en de tekst die op het scherm stonden. Claude voert alleen dat uit */
+  mlv: b => {
+    const k = b.k, i = mlL().find(x => x.k === k), v = i?.vs; if (!v) return false;
+    if (b.v === 'anders') { openB.mla = openB.mla === k ? null : k; openB.ml = k; F.mla_x = ''; if (openB.mla) setTimeout(() => $('#mla_x')?.focus()); return; }
+    if (b.v === 'nee') { mlZ(k, { s: 'nee', at: Date.now() }); return toast('Ik doe niets met deze mail.', () => mlZ(k)); }
+    const at = Date.now();
+    if (b.v === 'x') { const x = $('#mla_x').value.trim().slice(0, 600); if (!x) { $('#mla_x').focus(); return false; } mlZ(k, { a: 'anders', x, v: v.at, at }, 'mla'); F.mla_x = ''; openB.mla = openB.ml = null; return toast('Verstuurd. Ik pas het voorstel aan.', () => mlZ(k, null, 'mla')); }
+    const tx = v.w === 'mail' ? $('#mx_' + CSS.escape(k)).value.trim() : ''; if (v.w === 'mail' && !tx) return toast('De mail is leeg.');
+    mlZ(k, { a: 'ja', v: v.at, at, w: v.w, zin: v.zin, ...(v.w === 'mail' ? { to: v.to, cc: arr(v.cc), ond: v.ond, tx } : { ids: arr(v.ids) }) }, 'mla'); delete F['mx_' + k]; openB.ml = null; toast('Akkoord. Ik ga ermee aan de slag.', () => mlZ(k, null, 'mla'));
+  },
+  mlp: b => { const k = b.k, i = mlL().find(x => x.k === k); if (!i) return false; const id = uid(), d = i.d && i.d >= today() ? i.d : add(today(), 1); put('items', id, { t: i.t, ...(i.why ? { why: i.why } : {}), ...(arr(i.sp).length ? { sp: arr(i.sp) } : {}), ...(i.kl ? { kl: i.kl } : {}), d, tm: i.tm || null, rep: null, done: false, c: Date.now(), ...(i.m ? { m: +i.m } : {}), ...(i.by ? { by: i.by } : {}), ...(i.p && S.projects[i.p] ? { p: i.p } : {}), ...(safe(i.u) ? { u: i.u } : {}) }); mlZ(k, { s: 'plan', at: Date.now(), id }); toast(`Staat in je planning: ${nice(d)}${i.tm ? ' om ' + i.tm.replace(':', '.') : ''}.`); },
   evadd: b => { const i = arr(S.meta.eve?.acts)[b.n]; if (!i) return; const id = uid(); put('items', id, { t: i.t, ...(i.why ? { why: i.why } : {}), ...(arr(i.sp).length ? { sp: arr(i.sp) } : {}), ...(i.kl ? { kl: i.kl } : {}), d: b.v ? today() : i.d || add(today(), 1), tm: b.v ? null : i.tm || null, ...(!b.v && i.tm && i.te ? { te: i.te } : {}), rep: null, done: !!b.v, ...(b.v ? { dd: today() } : {}), c: Date.now(), ...(i.m ? { m: +i.m } : {}), ...(i.by ? { by: i.by } : {}), ...(i.p && S.projects[i.p] ? { p: i.p } : {}), ...(safe(i.u) ? { u: i.u } : {}) }); const e = JSON.parse(JSON.stringify(S.meta.eve)); e.acts[b.n].id = id; put('meta', 'eve', e); toast(b.v ? 'Gedaan.' : 'Staat in je planner.'); },
   edit: b => { if (vbDlg()) terug = { id: ed.id, d: ed.d }; openTaak(b.id, b.d); return false; }, tkw: () => { openItem(ed.id, ed.d); return false; },
   stap: b => {
@@ -1391,7 +1428,7 @@ const relay = (() => {
   setInterval(ronde, 8000); document.addEventListener('visibilitychange', () => { if (document.hidden) fresh = false; else ronde(); });
   return { ronde };
 })();
-const taakIn = id => { if (id === 'eve') { if ($('#dlg').open) return; go('vandaag'); if (S.meta.eve?.d === today()) { pan = 'eve'; draw(true); setTimeout(() => look('#tl_eve'), 100); } return; } if (!S.items[id]) return; const d = $('#dlg'); if (d.open && !d.querySelector('#tk_w')) return; go('vandaag'); openTaak(id, S.items[id].rep ? today() : S.items[id].d || ''); };
+const taakIn = id => { if (id === 'mail') { if ($('#dlg').open) return; go('vandaag'); pan = 'mail'; draw(true); setTimeout(() => look('#tl_mail'), 100); return; } if (id === 'eve') { if ($('#dlg').open) return; go('vandaag'); if (S.meta.eve?.d === today()) { pan = 'eve'; draw(true); setTimeout(() => look('#tl_eve'), 100); } return; } if (!S.items[id]) return; const d = $('#dlg'); if (d.open && !d.querySelector('#tk_w')) return; go('vandaag'); openTaak(id, S.items[id].rep ? today() : S.items[id].d || ''); };
 const takeHash = async () => {
   if (ready && location.hash.startsWith('#taak-')) { const id = decodeURIComponent(location.hash.slice(6)); try { history.replaceState(null, '', '#vandaag'); } catch {} setTimeout(() => taakIn(id), 50); return; }
   if (!ready || !location.hash.startsWith('#sync-')) return;
@@ -1406,7 +1443,7 @@ const takeHash = async () => {
 };
 const route = () => { shut(); takeHash(); const h = location.hash.slice(1); tab = TABS.includes(h) ? h : 'vandaag'; draw(true); scrollTo(0, 0); };
 addEventListener('hashchange', route);
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.taak && ready) return S.items[e.data.taak] || e.data.taak === 'eve' ? taakIn(e.data.taak) : go('vandaag'); if (e.data === 'vandaag' && !$('#dlg').open) { go('vandaag'); scrollTo(0, 0); } });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.taak && ready) return S.items[e.data.taak] || e.data.taak === 'eve' || e.data.taak === 'mail' ? taakIn(e.data.taak) : go('vandaag'); if (e.data === 'vandaag' && !$('#dlg').open) { go('vandaag'); scrollTo(0, 0); } });
 let last = today();
 setInterval(() => { if (ready && tab === 'vandaag' && !document.hidden && !document.querySelector('dialog[open]')) draw(); }, 6e4);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ready) { if (today() !== last) { last = today(); wkM = rvM = mon(last); rvA = last.slice(0, 7); rvJ = +last.slice(0, 4); rvB = null; more = false; } draw(); autoHevy(); } });
@@ -1424,7 +1461,7 @@ const HOLD = {
   jaar: [['Levenswiel', () => look('#radar')], ['Nieuw doel', () => run('dnew')], ['Gewoontes en werkdagen', () => run('settings')]],
   terugblik: [['Deze week', () => { rvV = 'week'; run('rv', { n: 0 }); }], ['Deze maand', () => { rvA = today().slice(0, 7); run('rvv', { v: 'maand' }); }], ['Dit jaar', () => { rvJ = +today().slice(0, 4); run('rvv', { v: 'jaar' }); }], ['Weekvragen invullen', () => { rvV = 'week'; rvM = mon(today()); openB.rvq = true; draw(true); look('#r_prof'); }]]
 };
-const QUICK = [['Taak of afspraak toevoegen', () => run('new', { d: today() })], ['Glas water erbij', () => run('water', { v: 1 })], ['Hoofd leegmaken', () => go('vandaag', () => showPan('dump'))], ['Nieuws', () => go('vandaag', () => showPan('news'))]];
+const QUICK = [['Taak of afspraak toevoegen', () => run('new', { d: today() })], ['Glas water erbij', () => run('water', { v: 1 })], ['Hoofd leegmaken', () => go('vandaag', () => showPan('dump'))], ['Mail', () => go('vandaag', () => showPan('mail'))], ['Nieuws', () => go('vandaag', () => showPan('news'))]];
 const EXTRA = [['Nieuw project', () => go('projecten', () => run('tnew'))], ['Levenswiel', () => go('jaar', () => look('#radar'))], ['Doelen en gewoontes aanpassen', () => run('settings')], ['Agenda synchroniseren', () => run('calnow')]];
 let mAll = false;
 let layer = null, picks = [], back = null;
