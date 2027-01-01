@@ -12,22 +12,24 @@ window.Motion = (() => {
     const r = { find, kf, o: { easing: OUT, duration: 320, fill: 'backwards', ...o }, t0: performance.now() }; live.set(key, r); play(key, r); return r;
   }
   function play(key, r) {
-    const e = r.find(), t = performance.now() - r.t0; if (!e || t >= r.o.duration + (r.o.delay || 0)) { live.delete(key); return; }
+    const e = r.find(), t = performance.now() - r.t0; if (!e || t >= r.o.duration * (r.o.iterations || 1) + (r.o.delay || 0)) { live.delete(key); return; }
     const a = r.a = e.animate(r.kf, r.o); a.currentTime = t; a.onfinish = () => { if (live.get(key) === r) live.delete(key); };
   }
   const prog = key => { const a = live.get(key)?.a, p = a?.effect?.getComputedTiming().progress; return p == null ? 1 : p; };
   const keyed = (app, sel, name) => { const m = new Map(), n = {}; for (const e of app.querySelectorAll(sel)) { let k = name(e); if (!k) continue; n[k] = (n[k] || 0) + 1; if (n[k] > 1) k += '#' + n[k]; m.set(k, e); } return m; };
   const cards = app => keyed(app, '.card', e => e.id || (e.dataset.day && 'd' + e.dataset.day) || e.querySelector('h2')?.textContent);
   const items = app => keyed(app, '.it[data-id]', e => e.dataset.id);
+  const bars = app => { const m = new Map(); for (const [k, c] of cards(app)) [...c.querySelectorAll('.bar i')].forEach((e, i) => { if (e.closest('.card') === c) m.set(k + '|' + i, e); }); return m; };
   const near = r => r.bottom > -240 && r.top < innerHeight + 240;
   const css = s => CSS.escape(s);
 
   function before(app) {
     if (q.matches) { old = null; return; }
     const seg = new Map(); for (const s of app.querySelectorAll('.seg')) { const b = s.querySelector('[aria-pressed=true]'); if (b) { const k = s.getAttribute('aria-label'), r = live.get('seg' + k); seg.set(k, b.offsetLeft + (r ? r.dx * (1 - prog('seg' + k)) : 0)); } }
-    const st = new Map(); for (const e of app.querySelectorAll('.ck[id],[aria-expanded][id]')) st.set(e.id, e.getAttribute('aria-checked') || e.getAttribute('aria-expanded'));
+    const st = new Map(); for (const e of app.querySelectorAll('[role=checkbox][id],[aria-expanded][id]')) st.set(e.id, e.getAttribute('aria-checked') || e.getAttribute('aria-expanded'));
     const cr = new Map([...cards(app)].map(([k, e]) => { const r = e.getBoundingClientRect(), c = live.get('clip' + k); return [k, { r, h: r.height - (c ? c.cut * (1 - prog('clip' + k)) : 0) }]; }));
-    old = { cr, ir: new Map([...items(app)].map(([k, e]) => [k, e.getBoundingClientRect()])), seg, st, step: app.querySelector('.step')?.classList.contains('open') };
+    const br = new Map([...bars(app)].map(([k, e]) => [k, e.getBoundingClientRect().width])), bd = new Map([...app.querySelectorAll('.bdg')].map(e => [e.parentNode.id, +e.textContent || 0]));
+    old = { br, bd, cr, ir: new Map([...items(app)].map(([k, e]) => [k, e.getBoundingClientRect()])), seg, st, step: app.querySelector('.step')?.classList.contains('open') };
     for (const [k, r] of from) old.ir.set(k, r);
   }
 
@@ -45,10 +47,10 @@ reveal('slideh', () => app.querySelector('.hero h1'));
       for (const [k, r] of live) if (!k.startsWith('fl')) play(k, r);
       const moving = [...live.keys()].some(k => k.startsWith('fl'));
       if (busy() || moving || from.size) flip(app, o);
-      icons(app, o);
+      icons(app, o); if (!first) grow(app, o);
     }
     thumbs(app, o, dir && !sameTab);
-    numbers(app, dir && !sameTab, first);
+    numbers(app, dir && !sameTab, first); ping(app, o);
     from.clear(); undoing = false;
   }
 
@@ -75,11 +77,25 @@ reveal('slideh', () => app.querySelector('.hero h1'));
     for (const [id, v] of o.st) {
       const e = document.getElementById(id), w = e && (e.getAttribute('aria-checked') || e.getAttribute('aria-expanded')); if (!e || w === v) continue; const on = w === 'true', at = s => () => document.getElementById(id)?.querySelector(s);
       if (e.matches('.ck')) { run('tick' + id, at('path'), [{ strokeDashoffset: on ? 1 : 0 }, { strokeDashoffset: on ? 0 : 1 }], { duration: 280, delay: on ? 90 : 0 }); run('dot' + id, at('i'), [{ transform: `scale(${on ? .6 : 1.15})` }, { transform: `scale(${on ? 1.2 : .92})`, offset: .5 }, { transform: 'none' }], { duration: 380 }); if (on) pulse(e.querySelector('i')); }
+      else if (e.matches('[role=checkbox]')) { run('tick' + id, at('.hc path,path'), [{ strokeDashoffset: on ? 1 : 0 }, { strokeDashoffset: on ? 0 : 1 }], { duration: 280, delay: on ? 90 : 0 }); run('dot' + id, at('.hc'), [{ transform: `scale(${on ? .6 : 1.15})` }, { transform: `scale(${on ? 1.3 : .92})`, offset: .5 }, { transform: 'none' }], { duration: 420 }); }
       else run('pm' + id, at('.v'), [{ transform: `rotate(${on ? 0 : 90}deg)` }, { transform: `rotate(${on ? 90 : 180}deg)` }], { duration: 320, easing: SPRING });
       if (on && e.matches('.fold')) reveal('rv' + id, () => document.getElementById(id)?.nextElementSibling);
     }
     const s = app.querySelector('.step'); if (s && o.step !== undefined && o.step !== s.classList.contains('open')) { const op = !o.step; run('step', () => app.querySelector('.step>:first-child'), [{ width: op ? '0px' : '44px', opacity: op ? 0 : 1, visibility: 'visible' }, { width: op ? '44px' : '0px', opacity: op ? 1 : 0, visibility: 'visible' }], { duration: 380, easing: op ? SPRING : OUT }); }
   }
+  /* battery/progress: een balk groeit van de oude stand naar de nieuwe */
+  function grow(app, o) {
+    for (const [k, e] of bars(app)) { const a = o.br.get(k), b = e.getBoundingClientRect().width; if (a == null || Math.abs(a - b) < 1) continue; run('bar' + k, () => bars(app).get(k), [{ width: a + 'px' }, { width: b + 'px' }], { duration: 520 }); }
+  }
+  /* ping: een rood bolletje zendt twee ringen uit zodra er iets bij komt, daarna is het stil */
+  function ping(app, o) {
+    for (const e of app.querySelectorAll('.bdg')) { const id = e.parentNode.id, n = +e.textContent || 0; if (!id || n <= (o.bd.get(id) || 0)) continue;
+      run('ping' + id, () => document.getElementById(id)?.querySelector('.bdg'), [{ boxShadow: '0 0 0 2px #000,0 0 0 2px #ff4a5ccc' }, { boxShadow: '0 0 0 2px #000,0 0 0 14px #ff4a5c00' }], { duration: 900, iterations: 2, easing: 'ease-out' }); }
+  }
+  /* stack: het voorste besluit schuift weg, het volgende komt uit de stapel naar voren */
+  function stack(find) { run('stack', find, [{ transform: 'translateY(14px) scale(.95)', opacity: .35 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: SPRING }); }
+  /* rating: de gekozen stand en alles eronder veren na elkaar op */
+  function wave(els) { if (!q.matches) els.forEach((e, i) => e.animate([{ transform: 'none' }, { transform: 'translateY(-5px)', offset: .4 }, { transform: 'none' }], { duration: 340, delay: i * 45, easing: OUT })); }
   /* tab indicator: het lichte vlak schuift naar de nieuwe keuze */
   function thumbs(app, o, skip) {
     for (const s of app.querySelectorAll('.seg')) {
@@ -158,7 +174,7 @@ reveal('slideh', () => app.querySelector('.hero h1'));
   const spot = (c, e) => { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px'); };
   addEventListener('pointerdown', touch, { passive: true });
 
-  return { before, after, run, touch, pulse, swap, sentTick, reveal, rub, openFrom, closeTo, SPRING, OUT, get off() { return q.matches; }, undo() { undoing = true; touch(); }, dropAt(id, r) { from.set(id, r); touch(); }, moveList(ul, change) {
+  return { stack, wave, before, after, run, touch, pulse, swap, sentTick, reveal, rub, openFrom, closeTo, SPRING, OUT, get off() { return q.matches; }, undo() { undoing = true; touch(); }, dropAt(id, r) { from.set(id, r); touch(); }, moveList(ul, change) {
     const els = [...ul.children], a = els.map(e => e.getBoundingClientRect().top); change(); if (q.matches) return;
     els.forEach((e, i) => { e.getAnimations().forEach(x => x.cancel()); const d = a[i] - e.getBoundingClientRect().top; if (Math.abs(d) > 1) e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 260, easing: OUT }); });
   } };

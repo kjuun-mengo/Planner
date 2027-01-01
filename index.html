@@ -369,10 +369,22 @@ dialog{overflow-x:hidden}dialog .two{grid-template-columns:repeat(2,minmax(0,1fr
 .pan.gl .bl li.npl{display:flex;align-items:flex-start;gap:12px;padding:12px}.npl>div{flex:1;min-width:0}.npl .pic{margin-top:-4px}.npl .btn.ibt{margin:-4px -4px 0 0}.npd{margin:4px 0 0;font:600 14px/20px var(--sans);color:#b9c6ff}.npl.xx .nt1{color:var(--mut);text-decoration:line-through}.npl.xx .pic{opacity:.5}.nwe{margin:0!important}
 dialog .tkv{background:linear-gradient(#04071a00,#04071a 12px)}@media(max-width:359px){.pil:not(.kzl){padding:0 8px}.wnn{gap:4px}dialog .fr{padding-inline:12px}}
 dialog .two{align-items:end}dialog textarea{field-sizing:content;min-height:72px;max-height:40dvh}
+.bat{width:32px;height:16px;flex:none;fill:none;stroke:#dde1f1;stroke-width:1.75;stroke-linecap:round;vertical-align:-2px;margin-left:8px}.bat .lv{stroke:none;fill:#fff;transform-box:fill-box;transform-origin:left}
+.pgs{display:flex;align-items:center;gap:var(--s1)}.pgd{display:flex;gap:5px}.pgd i{width:7px;height:7px;border-radius:4px;background:#ffffff59}.pgd .on{width:18px;background:#fff}
+.stk{position:relative}.stk::before,.stk::after{content:"";position:absolute;z-index:-1;left:14px;right:14px;bottom:-7px;height:28px;border-radius:0 0 18px 18px;background:#3f66ff3d;box-shadow:inset 0 0 0 1px #8ea6ff40;opacity:min(1,var(--sn))}.stk::after{left:28px;right:28px;bottom:-13px;background:#3f66ff24;opacity:calc(var(--sn) - 1)}.stk+.akv{margin-top:24px}
+#toast .tok{width:22px;height:22px;stroke-width:2.5;flex:none;stroke-dasharray:1 2}
+#status::before{content:none}#status.ld,#status.off{display:flex;align-items:center;gap:8px}#status.ld:empty,#status.off:empty{display:none}#status.ld::before{content:"";flex:none;width:16px;height:16px;border-radius:50%;border:2px solid #ffffff40;border-top-color:#fff}
+#status svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+:is(textarea,input[type=text],input[type=number]):not(.pil *){background-image:linear-gradient(#fff,#fff);background-repeat:no-repeat;background-position:50% 100%;background-size:0 2px}:is(textarea,input[type=text],input[type=number]):not(.pil *):focus{background-size:calc(100% - 32px) 2px}
+#dump{background-size:0 2px!important}
+@media(prefers-reduced-motion:no-preference){.swi::after{transition:translate .25s var(--spring),width .2s}.swi:active::after{width:42px}.swi:checked:active::after{translate:18px}
+textarea,input[type=text],input[type=number]{transition:background-size .32s cubic-bezier(.2,.8,.2,1)}[data-a=new] svg{transition:rotate .4s var(--spring)}[data-a=new]:active svg{rotate:90deg}
+#toast .tok path{animation:tok .38s .12s ease-out backwards}@keyframes tok{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}#status.ld::before{animation:ldr .9s linear infinite}@keyframes ldr{to{rotate:360deg}}
+#status.off path{animation:wf 1.8s ease-in-out infinite}#status.off path:nth-child(2){animation-delay:.2s}#status.off path:nth-child(3){animation-delay:.4s}@keyframes wf{0%,100%{opacity:1}50%{opacity:.3}}}
 </style>
 </head>
 <body>
-<div id="status" role="status">Gegevens laden…</div>
+<div id="status" class="ld" role="status">Gegevens laden…</div>
 <main id="app" inert></main>
 <nav aria-label="Schermen"><a href="#vandaag" data-t="vandaag" style="--k:0"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>Vandaag</a>
 <a href="#week" data-t="week" style="--k:1"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Agenda</a>

@@ -96,6 +96,8 @@ async function flush(k) {
   delete busy[k];
 }
 const status = t => { $('#status').textContent = t; };
+/* teken bij de melding bovenaan: draait bij laden, zoekt verbinding als die weg is */
+{ const e = $('#status'), zet = () => { const t = e.textContent, off = /verbinding|bereikbaar/i.test(t) && !!t; e.classList.toggle('ld', /laden/i.test(t)); e.classList.toggle('off', off); if (off && !e.querySelector('svg')) e.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18.500h.01"/><path d="M8.500 14.500a5 5 0 0 1 7 0"/><path d="M5 11a10 10 0 0 1 14 0"/></svg>'); }; zet(); new MutationObserver(zet).observe(e, { childList: true }); }
 async function connect() {
   const goLocal = msg => { local = true; try { Object.assign(S, JSON.parse(localStorage.getItem('planner27') || '{}')); } catch {} open(msg); };
   const open = msg => { ready = true; $('#app').inert = false; status(msg || ''); takeHash(); draw(true); };
@@ -216,6 +218,7 @@ document.addEventListener('input', e => { if (e.target.classList?.contains('nct'
 const itemRow = (x, d, own, r, cls = '', [a, b, c] = pjV(projI(x))) => `<li class="it ${isDone(x, d) ? 'done' : ''}${a}${cls}"${b} ${x.rep ? '' : 'data-drag'} data-id="${esc(x.id)}">${check('c' + x.id + d, isDone(x, d), `data-a="item" data-id="${esc(x.id)}" data-d="${d || ''}"`, x.t)}${own ? '' : c}<button class="tx" data-a="edit" data-id="${esc(x.id)}" data-d="${d || ''}">${ttl(x.t)}${sub(x, d, own, r) ? `<small>${sub(x, d, own, r)}</small>` : ''}</button>${r && x.tm ? `<span class="rt">${esc(x.tm)}</span>` : ''}</li>`;
 const ord = x => x.o ?? x.c ?? 0; // eigen volgorde na slepen, anders volgorde van invoer
 const LBL = { mood: ['Zwaar','Matig','Gaat','Goed','Top'], energy: ['Leeg','Laag','Gaat','Goed','Vol'] };
+const batt = v => `<svg class="bat" viewBox="0 0 32 16" aria-hidden="true"><rect x="1" y="1" width="26" height="14" rx="4"/><path d="M30 6v4"/><rect class="lv" x="3.500" y="3.500" width="21" height="9" rx="2" style="transform:scaleX(${(v || 0) / 5})"/></svg>`;
 const seg = k => `<div class="seg" role="group" aria-label="${k === 'mood' ? 'Stemming' : 'Energie'}">${LBL[k].map((l, i) => `<button id="${k + i}" data-a="feel" data-k="${k}" data-v="${i + 1}" aria-pressed="${day(today())[k] === i + 1}">${l}</button>`).join('')}</div>`;
 
 /* omgevingslicht: [tot uur, licht, strooilicht, lucht boven, lucht onder] */
@@ -307,10 +310,10 @@ function askR(l, w, f = () => true) {
 }
 /* Akkoord: alles wat op een ja of nee van Koen wacht, uit mail, nacht en avond. Eén tegelijk; na een antwoord volgt de volgende */
 const akL = (e, n) => { const v = (l, w) => arr(l).filter(i => !ansOf(i)).map(i => ({ w, i })), m = mlL().filter(i => i.vs).sort((x, y) => (x.by || '9').localeCompare(y.by || '9')).map(i => ({ w: 'mail', i })); return [...m.filter(x => x.i.pr === 1), ...v(e?.ask, 'eve'), ...v(n?.ask, 'night'), ...m.filter(x => x.i.pr !== 1)]; };
-const akNu = () => { const t = today(), { eve: e, night: n } = S.meta; return akL(e?.d === t && e, n?.d === t && n); };
+const akNu = () => akL(S.meta.eve, S.meta.night); // een open vraag blijft staan tot hij is beantwoord, ook na middernacht
 function akBody(e, n) {
   const l = akL(e, n), x = l[(openB.akn || 0) % (l.length || 1)], k = [...askR(n?.ask, 'night', ansOf), ...askR(e?.ask, 'eve', ansOf)];
-  return `${x ? `${ngr(x.w !== 'mail' ? 'Vraag aan jou' : x.i.vs.w === 'mail' ? 'Mail klaar om te versturen' : 'Voorstel', 'ask', x.w === 'mail' ? [mailBody(x.i)] : askR(S.meta[x.w].ask, x.w, i => i === x.i), 0)}${l.length > 1 ? `<div class="row sp akv"><span class="mut">Hierna nog ${l.length - 1}</span><button class="btn wi" id="akv" data-a="akv">${ico('verder')}Volgende</button></div>` : ''}` : `<p class="mut">Niets wacht op jouw akkoord.</p>`}${ngr('Beantwoord', 'ok', k)}`;
+  return `${x ? `<div class="stk" style="--sn:${Math.min(2, l.length - 1)}">${ngr(x.w !== 'mail' ? 'Vraag aan jou' : x.i.vs.w === 'mail' ? 'Mail klaar om te versturen' : 'Voorstel', 'ask', x.w === 'mail' ? [mailBody(x.i)] : askR(S.meta[x.w].ask, x.w, i => i === x.i), 0)}</div>${l.length > 1 ? `<div class="row sp akv"><span class="mut pgs"><span class="pgd" aria-hidden="true">${l.slice(0, 8).map((_, i) => `<i${i === (openB.akn || 0) % l.length ? ' class="on"' : ''}></i>`).join('')}</span>Hierna nog ${l.length - 1}</span><button class="btn wi" id="akv" data-a="akv">${ico('verder')}Volgende</button></div>` : ''}` : `<p class="mut">Niets wacht op jouw akkoord.</p>`}${ngr('Beantwoord', 'ok', k)}`;
 }
 /* Te regelen: alleen wat Koen zelf moet doen */
 function eveBody(e, n) {
@@ -365,14 +368,14 @@ function mailBody(een) {
 function outStrip(t, x) {
   /* een tegel staat er alleen als er iets open of nog ongelezen is. Wat je open hebt, blijft staan tot je het sluit */
   const { eve: e0, night: n0, news: w } = S.meta, e = e0?.d === t && e0, n = n0?.d === t && n0, l = [];
-  const ak = akL(e, n).length, am = mlL().filter(i => i.vs).length, a = (n ? nightN(n) - openQ(n.ask) : 0) + (e ? arr(e.acts).filter(i => !straks(i.id)).length : 0), g = nieuwA(n?.ask) + nieuwA(e?.ask), v = npN(), kn = klN().length, b = unread().length;
+  const ak = akNu().length, am = mlL().filter(i => i.vs).length, a = (n ? nightN(n) - openQ(n.ask) : 0) + (e ? arr(e.acts).filter(i => !straks(i.id)).length : 0), g = nieuwA(n0?.ask) + nieuwA(e0?.ask), v = npN(), kn = klN().length, b = unread().length;
   if (ak || g || pan === 'ak') l.push(['ak', 'Akkoord', ak ? cnt(ak, 'besluit', 'besluiten') : g ? `${g} verwerkt` : 'niets open', new Date().getHours() >= 20 ? ak : am, !ak && !g]);
   if (a || pan === 'eve') l.push(['eve', 'Te regelen', a ? `${a} open` : e ? 'alles klaar' : 'niets open', new Date().getHours() >= 20 ? a : 0, !a]); /* bolletje pas vanaf 20.00 uur, tegelijk met de melding */
   const ml = mlL().filter(i => !i.vs).length, mb = mlAl().filter(mlA).length, mk = mlAl().filter(i => mlR(i)?.ok).length;
   if (ml || mb || pan === 'mail') l.push(['mail', 'Mail', ml ? `${ml} open` : mk ? `${mk} uitgevoerd` : mb ? 'in behandeling' : 'bijgewerkt', ml, !ml && !mk]);
   if (v || kn || pan === 'night') l.push(['night', 'Vannacht', kn ? `${kn} klaar` : v ? cnt(v, 'klus', 'klussen') : 'niets gepland', kn, !v && !kn]);
   if (b || pan === 'news') l.push(['news', 'Nieuws', b ? `${b} nieuw` : arr(w?.items).length ? 'gelezen' : 'morgen', b, !b]);
-  const body = () => pan === 'ak' ? akBody(e, n) : pan === 'eve' ? eveBody(e, n) : pan === 'mail' ? mailBody() : pan === 'night' ? nightBody(n) : newsBody();
+  const body = () => pan === 'ak' ? akBody(e0, n0) : pan === 'eve' ? eveBody(e, n) : pan === 'mail' ? mailBody() : pan === 'night' ? nightBody(n) : newsBody();
   return l.length > 3 ? strip(l.slice(0, 2), body) + strip(l.slice(2), body) : strip(l, body); /* vier tegels: twee rijen, het blok opent onder de eigen rij */
 }
 /* agenda van vandaag: wat voorbij of al langer klaar is klapt in, de eerstvolgende licht op */
@@ -405,7 +408,7 @@ function shortN(n) {
 /* stemming en energie staan altijd allebei open, ook als ze zijn ingevuld */
 function feel(x) {
   const n = !!x.mood + !!x.energy;
-  return `<section class="card tp" id="voel"><header><h2>Hoe voel je je?</h2><span class="mut" data-n="vl">${n === 2 ? `<span class="ok">${TICK}Ingevuld</span>` : `${n} van 2 ingevuld`}</span></header>${[['mood', 'Stemming'], ['energy', 'Energie']].map(([k, t]) => `<div class="vl"><p>${t}</p>${seg(k)}</div>`).join('')}${x.energy ? '' : '<p class="mut">Bij weinig energie maak ik je dag lichter.</p>'}</section>`;
+  return `<section class="card tp" id="voel"><header><h2>Hoe voel je je?</h2><span class="mut" data-n="vl">${n === 2 ? `<span class="ok">${TICK}Ingevuld</span>` : `${n} van 2 ingevuld`}</span></header>${[['mood', 'Stemming'], ['energy', 'Energie']].map(([k, t]) => `<div class="vl"><p>${t}${k === 'energy' ? batt(x.energy) : ''}</p>${seg(k)}</div>`).join('')}${x.energy ? '' : '<p class="mut">Bij weinig energie maak ik je dag lichter.</p>'}</section>`;
 }
 /* meldingen: Claude zet ze klaar; een taak die binnenkort aan de beurt is geven we meteen door */
 let remT = 0;
@@ -812,7 +815,7 @@ let sy = 0;
 addEventListener('scroll', () => { const y = scrollY, n = $('nav'); if (y < 40 || y < sy - 6) n.classList.remove('min'); else if (y > sy + 6) n.classList.add('min'); if (Math.abs(y - sy) > 6 || y < 40) sy = y; }, { passive: true });
 let tt, ta;
 function toast(msg, undo) {
-  const e = $('#toast'), was = e.style.display === 'flex'; e.textContent = msg; e.style.display = 'flex'; ta?.cancel();
+  const e = $('#toast'), was = e.style.display === 'flex'; e.textContent = msg; if (undo || /bewaard|toegevoegd|verstuurd|klaar\b|gedaan/i.test(msg) && !/\bniet\b|lukt/i.test(msg)) e.insertAdjacentHTML('afterbegin', '<svg class="tok" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5.500 12.500l4.500 4.500L19 7.500"/></svg>'); e.style.display = 'flex'; ta?.cancel();
   const go = (k, o) => Motion.off ? null : e.animate(k, { easing: Motion.SPRING, duration: 380, ...o });
   if (!was) ta = go([{ transform: 'translate(-50%,24px) scale(.92)', opacity: 0 }, { transform: 'translate(-50%,0)', opacity: 1 }]);
   const hide = () => { ta?.cancel(); ta = go([{ transform: 'translate(-50%,0)', opacity: 1 }, { transform: 'translate(-50%,16px) scale(.96)', opacity: 0 }], { duration: 220, easing: 'ease-in' }); if (ta) ta.onfinish = () => { e.style.display = 'none'; }; else e.style.display = 'none'; };
@@ -1329,10 +1332,13 @@ const A = {
   }
 };
 const pick = (arr, b, e) => { const n = +b.n, i = arr.indexOf(n); i < 0 ? arr.push(n) : arr.splice(i, 1); e.setAttribute('aria-pressed', i < 0); syncDlg(); return false; };
-document.addEventListener('click', ev => { const e = ev.target.closest('[data-a]'); if (!e || !ready) return; Motion.touch(); const k = e.dataset.a, id = e.id, was = k === 'dump' ? $('#dump').value.trim() : ''; if (A[k](e.dataset, e) !== false) { draw(true); confirmed(k, id, e.dataset, was); } });
+document.addEventListener('click', ev => { const e = ev.target.closest('[data-a]'); if (!e || !ready) return; Motion.touch(); const k = e.dataset.a, id = e.id, was = k === 'dump' ? $('#dump').value.trim() : k === 'feel' ? day(today())[e.dataset.k] : ''; if (A[k](e.dataset, e) !== false) { draw(true); confirmed(k, id, e.dataset, was); } });
 /* pulse to confirm: alleen als er echt iets is gelukt */
+const laad = (n, v) => { const e = $('.bat .lv'); if (e && !Motion.off) Motion.run('bat', () => $('.bat .lv'), [{ transform: `scaleX(${(v || 0) / 5})` }, { transform: `scaleX(${(n || 0) / 5})` }], { duration: 520 }); };
 function confirmed(k, id, b, was) {
   if (k === 'water') { if (+b.v > 0) Motion.pulse($('#glass')); }
+  else if (k === 'akv' || (k === 'mlv' || k === 'ans') && pan === 'ak') Motion.stack(() => $('#pan .stk'));
+  else if (k === 'feel') { const l = [1, 2, 3, 4, 5].map(i => document.getElementById(b.k + (i - 1))), n = day(today())[b.k]; if (n) Motion.wave(l.slice(0, n).filter(Boolean)); if (b.k === 'energy') laad(n, was); }
   else if (k === 'habit') { const e = document.getElementById(id); if (e?.getAttribute('aria-checked') === 'true') Motion.pulse(e.querySelector('i')); }
   else if (k === 'train') { if (day(today()).trained) Motion.pulse(document.getElementById(id)); }
   else if (k === 'invest') { const e = document.getElementById(id); if (e?.getAttribute('aria-pressed') === 'true') Motion.pulse(e); }
