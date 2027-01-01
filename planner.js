@@ -312,11 +312,19 @@ function eveBody(e, n) {
 }
 /* Vannacht: wat Claude komende nacht doet, per doel (meta.nplan). Koen kan een stap overslaan (meta.nx) of zelf iets opgeven (meta.nw) */
 const npL = () => arr(S.meta.nplan?.l).filter(i => i?.k && i.t), npX = i => !!S.meta.nx?.[i.k], nwL = () => arr(S.meta.nw?.l), npN = () => npL().filter(i => !npX(i)).length + nwL().length;
+/* wat er af is: meta.night.done. Gelezen = meta.ngl {d}; daarna staat het onder Eerdere nachten (meta.nhist, bijgehouden door de synchronisatie) */
+const klN = () => { const n = S.meta.night; return n?.d && S.meta.ngl?.d !== n.d ? arr(n.done).filter(i => i?.t) : []; };
+const klR = i => `<li class="npl"><div><p class="nt1">${esc(i.t)}</p>${i.s ? `<p class="mut">${esc(i.s)}</p>` : ''}</div>${lnk(i.u, 'Open resultaat: ' + esc(i.t))}</li>`;
+const klaarB = () => { const l = klN(), d = S.meta.night?.d; return l.length ? `${ngr(d === today() ? 'Klaar van afgelopen nacht' : 'Klaar van ' + nice(d), 'ok', l.map(klR))}<div class="row"><button class="btn wi" id="ngl" data-a="ngl">${ico('klaar')}Alles gelezen</button></div>` : ''; };
+function eerderB() {
+  const n = S.meta.night, l = [...arr(S.meta.nhist?.l).filter(x => x?.d && x.d !== n?.d), ...(n?.d && !klN().length ? [n] : [])].filter(x => arr(x.done).length).sort((a, b) => b.d.localeCompare(a.d));
+  return l.length ? foldB('nhist', `Eerdere nachten: ${l.length}`) + (openB.nhist ? l.map(x => ngr(nice(x.d), 'ok', arr(x.done).map(klR))).join('') : '') : '';
+}
 function nightBody(n) {
   const rij = i => { const x = npX(i), g = S.projects[i.p]; return `<li class="npl${x ? ' xx' : ''}">${pic(topV(i.p) || { ic: 'maan' })}<div><p class="nt1">${esc(i.t)}</p><p class="mut">${x ? 'Sla ik vannacht over.' : esc(i.s)}</p>${g && !x ? `<p class="npd">Doel: ${esc(g.n)}</p>` : ''}</div><button class="btn ibt" id="np_${esc(i.k)}" data-a="npx" data-k="${esc(i.k)}" aria-label="${x ? 'Toch doen' : 'Sla over'}: ${esc(i.t)}">${ico(x ? 'plus' : 'sluit')}</button>${x ? '' : chatB(i.k, 'p')}</li>`; };
   const eigen = i => `<li class="npl">${pic({ ic: 'maan' })}<div><p class="nt1">${esc(i.t)}</p><p class="npd">Jouw verzoek</p></div><button class="btn ibt" id="nw_${esc(i.id)}" data-a="nwx" data-id="${esc(i.id)}" aria-label="Haal weg: ${esc(i.t)}">${ico('weg')}</button>${chatB(i.id, 'p')}</li>`;
   const l = [...nwL().map(eigen), ...npL().map(rij)];
-  return `${ngr('Dit doe ik vannacht voor je', 'go', l) || '<p class="mut">Nog niets gekozen. Geef hieronder iets op, of ik kies zelf wat je doelen het meest vooruithelpt.</p>'}<div class="wfe nwe"><input type="text" id="nw_t" maxlength="140" value="${esc(F.nw_t || '')}" placeholder="Laat mij ook dit doen" aria-label="Iets anders voor vannacht" autocomplete="off"><button class="btn p ibt" id="nw_b" data-a="nwa" aria-label="Zet erbij">${ico('stuur')}</button></div>${n ? bl('Vorige nacht niet gelukt', 'no', arr(n.fail)) : ''}${ngr('Jouw richtlijnen voor elke nacht', 'ok', arr(S.meta.nr?.l).map(i => `<li class="npl"><div><p>${esc(i.t)}</p></div><button class="btn ibt" id="nr_${esc(i.id)}" data-a="nrx" data-id="${esc(i.id)}" aria-label="Haal weg: ${esc(i.t)}">${ico('weg')}</button></li>`))}`;
+  return `${klaarB()}${ngr('Dit doe ik vannacht voor je', 'go', l) || '<p class="mut">Nog niets gekozen. Geef hieronder iets op, of ik kies zelf wat je doelen het meest vooruithelpt.</p>'}<div class="wfe nwe"><input type="text" id="nw_t" maxlength="140" value="${esc(F.nw_t || '')}" placeholder="Laat mij ook dit doen" aria-label="Iets anders voor vannacht" autocomplete="off"><button class="btn p ibt" id="nw_b" data-a="nwa" aria-label="Zet erbij">${ico('stuur')}</button></div>${n ? bl('Vorige nacht niet gelukt', 'no', arr(n.fail)) : ''}${ngr('Jouw richtlijnen voor elke nacht', 'ok', arr(S.meta.nr?.l).map(i => `<li class="npl"><div><p>${esc(i.t)}</p></div><button class="btn ibt" id="nr_${esc(i.id)}" data-a="nrx" data-id="${esc(i.id)}" aria-label="Haal weg: ${esc(i.t)}">${ico('weg')}</button></li>`))}${eerderB()}`;
 }
 function newsBody() {
   const l = arr(S.meta.news?.items);
@@ -325,9 +333,9 @@ function newsBody() {
 function outStrip(t, x) {
   /* een tegel staat er alleen als er iets open of nog ongelezen is. Wat je open hebt, blijft staan tot je het sluit */
   const { eve: e0, night: n0, news: w } = S.meta, e = e0?.d === t && e0, n = n0?.d === t && n0, l = [];
-  const q = openQ(n?.ask) + openQ(e?.ask), a = (n ? nightN(n) : 0) + (e ? openQ(e.ask) + arr(e.acts).filter(i => !straks(i.id)).length : 0), g = nieuwA(n?.ask) + nieuwA(e?.ask), v = npN(), b = unread().length;
+  const q = openQ(n?.ask) + openQ(e?.ask), a = (n ? nightN(n) : 0) + (e ? openQ(e.ask) + arr(e.acts).filter(i => !straks(i.id)).length : 0), g = nieuwA(n?.ask) + nieuwA(e?.ask), v = npN(), kn = klN().length, b = unread().length;
   if (a || g || pan === 'eve') l.push(['eve', 'Te regelen', q && q === a ? cnt(q, 'vraag', 'vragen') : a ? `${a} open` : g ? `${g} verwerkt` : e ? 'alles klaar' : 'niets open', new Date().getHours() >= 20 ? a : 0, !a]); /* bolletje pas vanaf 20.00 uur, tegelijk met de melding */
-  if (v || pan === 'night') l.push(['night', 'Vannacht', v ? cnt(v, 'klus', 'klussen') : 'niets gepland', 0, !v]);
+  if (v || kn || pan === 'night') l.push(['night', 'Vannacht', kn ? `${kn} klaar` : v ? cnt(v, 'klus', 'klussen') : 'niets gepland', kn, !v && !kn]);
   if (b || pan === 'news') l.push(['news', 'Nieuws', b ? `${b} nieuw` : arr(w?.items).length ? 'gelezen' : 'morgen', b, !b]);
   return strip(l, () => pan === 'eve' ? eveBody(e, n) : pan === 'night' ? nightBody(n) : newsBody());
 }
@@ -1131,6 +1139,7 @@ const A = {
   pan: b => { openPan(pan === b.k ? null : b.k); },
   fold: b => { openB[b.k] = !(openB[b.k] ?? !!b.def); if (/^n\d+$/.test(b.k) && openB[b.k]) lees([S.meta.news.items[b.k.slice(1)]]); },
   nall: () => { lees(arr(S.meta.news?.items)); },
+  ngl: () => { const d = S.meta.night?.d, o = S.meta.ngl || {}; if (!d) return false; put('meta', 'ngl', { d, at: Date.now() }); toast('Gelezen. Je vindt het terug onder Eerdere nachten.', () => put('meta', 'ngl', o)); },
   gd: b => {
     const n = S.meta.night, i = goL(n)[b.n]; if (!i) return; const it = i.id && S.items[i.id], was = isGd(i);
     const zet = v => { if (it) mod(i.id, x => { x.done = v; x.dd = v ? today() : null; }); else put('meta', 'gd', Object.fromEntries([...Object.entries(S.meta.gd || {}).filter(e => e[0] !== i.key && e[0].startsWith(n.d)), ...(v ? [[i.key, Date.now()]] : [])])); };
