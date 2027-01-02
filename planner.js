@@ -714,6 +714,30 @@ const RQ = [['prof','Wat deed je deze week voor je professionele ontwikkeling?']
 const RQ_OUD = [['good','Wat lukte?'],['hard','Wat zat in de weg?'],['next','Wat pas je volgende week aan?']];
 const leegF = () => { RQ.forEach(([k]) => delete F['r_' + k]); delete F.r_nstap; stD = null; };
 const stapDag = r => { const t = today(), l = reeks(add(rvM, 7), add(rvM, 13)), w = stD || r.n?.d; return l.includes(w) && (w >= t || w === r.n?.d) ? w : l.find(d => d >= t) || t; };
+/* weekvragen en de ene stap vastleggen; gebruikt door Terugblik en door de zondagtaak (veld wd) */
+function bewaarRv(m, v, t, d) {
+  const r = { ...S.weeks[m], ...v }; let bij = '';
+  if (t) {
+    const bestaat = r.n && S.items[r.n.id]; if (!bestaat || bestaat.t !== t || bestaat.d !== d) {
+      const f = freeSlot(d, 30, P().work.includes(dow(d)) && !isOff(d) ? '19:30' : '10:00', r.n?.id, 1), id = r.n?.id || uid();
+      put('items', id, { ...(bestaat || { c: Date.now(), rep: null, done: false, m: 30, why: 'Dit koos je zelf in je weekterugblik.' }), t, d, tm: f?.tm || null }); r.n = { t, d, id }; bij = ` Je stap staat op ${nice(d)}${f ? ' ' + f.tm : ''}.`;
+    }
+  } else if (r.n) { if (S.items[r.n.id] && !S.items[r.n.id].done) put('items', r.n.id, null); delete r.n; }
+  put('weeks', m, r); return bij;
+}
+/* terugblik in de zondagtaak. meta.rvp = {m: maandag, v: {prof, uitstel, stap, nstap}}: wat Claude vooraf invult, jij corrigeert */
+const WR = {}; document.addEventListener('input', e => { if (e.target.id?.startsWith('w_')) WR[e.target.id.slice(2)] = e.target.value; });
+const wrV = (m, k) => WR[k] ?? (k === 'nstap' ? S.weeks[m]?.n?.t : S.weeks[m]?.[k]) ?? (S.meta.rvp?.m === m ? S.meta.rvp.v?.[k] : '') ?? '';
+const wrKan = d => d && d <= today(), wrDagen = m => reeks(add(m, 7), add(m, 13)).filter(x => x >= today());
+const wrDag = m => { const l = wrDagen(m), w = WR.d || S.weeks[m]?.n?.d; return l.includes(w) ? w : l[0]; };
+function wdTerug(d) {
+  if (!wrKan(d)) return ''; const m = mon(d), sd = wrDag(m), vs = S.weeks[add(m, -7)]?.n, vi = vs && S.items[vs.id], voor = S.meta.rvp?.m === m && !vraagN(m);
+  return `<div class="vrb" id="wrb"><div class="vbd"><h3>Kijk terug</h3>${voor ? '<p class="mut">Ik vulde dit vooraf in. Pas aan wat niet klopt.</p>' : ''}
+  ${RQ.map(([k, q]) => `<label for="w_${k}">${q}${k === 'stap' && vs ? `<small class="mut">Je stap was: ${esc(vs.t)}. ${vi ? vi.done ? 'Afgevinkt.' : 'Nog open.' : 'Verwijderd.'}</small>` : ''}</label><textarea id="w_${k}" rows="2">${esc(wrV(m, k))}</textarea>`).join('')}
+  <label for="w_nstap">Mijn ene stap voor komende week</label><textarea id="w_nstap" rows="2" placeholder="Eén kleine, concrete handeling">${esc(wrV(m, 'nstap'))}</textarea>
+  ${sd ? `<div class="tog" role="group" aria-label="Dag voor je stap">${wrDagen(m).map(x => `<button type="button" id="ws${dow(x)}" data-a="wsd" data-d="${x}" aria-pressed="${x === sd}">${DN[dow(x) - 1]}</button>`).join('')}</div>` : ''}</div></div>`;
+}
+const wrBewaar = d => { if (!wrKan(d)) return ''; const m = mon(d), v = Object.fromEntries(RQ.map(([k]) => [k, wrV(m, k).trim()])), t = wrV(m, 'nstap').trim(), sd = wrDag(m); for (const k in WR) delete WR[k]; return Object.values(v).some(Boolean) || t ? bewaarRv(m, v, sd ? t : S.weeks[m]?.n?.t || '', sd || S.weeks[m]?.n?.d) : ''; };
 const vraagN = m => RQ.filter(([k]) => (S.weeks[m]?.[k] || '').trim()).length;
 function vragen() {
   (P().rq || []).forEach((v, i) => { if (RQ[i] && v) RQ[i][1] = v; });
@@ -877,14 +901,14 @@ function taakB() {
     ${h?.ok && h.r && !af ? `<div class="grp antw">${blok('Antwoord op je vraag', h.r)}</div>` : ''}
     ${x.vg ? `<div class="grp antw">${x.vg.ok ? `<div class="nt"><span>Hiermee ben ik verdergegaan</span><p class="mut">${esc(x.vg.r)}</p>${lnk(x.vg.u, 'Openen')}</div>` : blok(af ? 'Ik ga nu verder' : 'Als jij klaar bent, ga ik direct verder', x.vg.t)}${x.vg.q && !x.vg.ok ? `<div class="nt tkq"><label for="vgx">${esc(x.vg.q)}</label>${af ? `<p class="mut">${esc(x.vg.x || 'Niets ingevuld.')}</p>` : `<textarea id="vgx" rows="2" maxlength="600">${esc(vgT[id] ?? x.vg.x)}</textarea>`}</div>` : ''}${chatB(x.vg.k || id, 't')}</div>` : ''}
     ${x.why && !x.wd ? `<div class="grp">${blok('Waarom', x.why)}</div>` : ''}
-    ${x.wd ? vooruit(vbWeek(d)) : ''}
+    ${x.wd ? (af ? '' : wdTerug(d)) + vooruit(vbWeek(d)) : ''}
     ${sp.length && !x.wd ? `<div class="grp stps"><p class="tkh"><span>Stappen</span>${x.rep ? '' : `<span class="mut">${sp.filter(s => s.ok).length} van ${sp.length}</span>`}</p>${sp.map((s, n) => `<div class="tks${s.ok ? ' af' : ''}">${x.rep ? `<p>${n + 1}. ${esc(s.t)}</p>` : `<button type="button" id="sp${n}" data-a="stap" data-n="${n}" role="checkbox" aria-checked="${!!s.ok}"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7.500-9"/></svg></i><span>${esc(s.t)}</span></button>`}${s.q && TABS.includes(s.q.split(' ')[0]) && !s.ok ? `<button class="btn ibt" type="button" id="sq${n}" data-a="stapg" data-n="${n}" aria-label="Open in de app">${ico('ga')}</button>` : stapU(s, x) && !s.ok ? `<a class="btn ibt" href="${esc(stapU(s, x))}" target="_blank" rel="noopener" aria-label="${/^https:\/\/wa\.me/.test(s.u || '') ? 'Open WhatsApp' : safe(s.u) ? 'Openen' : 'Open chat'}">${ico(safe(s.u) && !/^https:\/\/wa\.me/.test(s.u) ? 'uit' : 'chat')}</a>` : ''}</div>`).join('')}</div>` : ''}
     ${x.kl || x.n ? `<div class="grp">${blok('Klaar als', x.kl)}${blok('Omschrijving', x.n)}</div>` : ''}
     ${af ? '' : `<div class="grp">${h && !h.ok ? `<div class="nt"><span class="ok">${TICK}${h.w ? 'Ik neem dit over' : 'Vraag verstuurd'}</span><p class="mut">${h.w ? 'Ik doe wat zonder jou kan. Wat overblijft staat' : `${h.x ? esc(h.x) + '<br>' : ''}Je antwoord komt`} ${antwAt(h.at)} in dit scherm. Je krijgt ook een melding.</p></div>` : openB.hulpt ? `<div class="nt tkq"><label for="hlpt">Wat is onduidelijk? Leeg laten mag.</label><textarea id="hlpt" rows="2"></textarea><button class="btn p ibt rs" type="button" id="hlpb" data-a="hulpt" data-v="1" aria-label="Verstuur">${ico('stuur')}</button></div>` : `${x.rep || x.wd || x.k === 'train' ? '' : `<button class="fr" type="button" id="hlpn" data-a="neem"><span>Neem dit over</span><span class="mut">zo ver als kan</span></button>`}<button class="fr" type="button" id="hlpo" data-a="hulpt"><span>Ik snap dit niet</span><span class="mut">${h?.ok ? 'stel nog een vraag' : 'stel een vraag'}</span></button>`}</div>`}
     <div class="tkv"><button class="btn wi${af ? '' : ' p'}" type="button" id="tk_g" data-a="tkg">${ico(af ? 'terug' : 'klaar')}${af ? 'Toch niet klaar' : 'Gedaan'}</button>${af ? '' : x.rep ? (d ? `<button class="btn wi" type="button" data-a="skip">${ico('slaover')}Sla over</button>` : '') : `<button class="btn wi" type="button" id="tk_m" data-a="tkm">${ico('later')}${later ? 'Dag later' : 'Morgen'}</button>`}${TABS.includes(x.go) && !x.wd && !af ? `<button class="btn ibt" type="button" id="tk_go" data-a="tkgo" aria-label="Openen">${ico('ga')}</button>` : ''}${u && !af ? `<a class="btn ibt" href="${esc(u)}" target="_blank" rel="noopener" aria-label="Openen">${ico('uit')}</a>` : ''}</div></form>`;
 }
 const taakV = () => { const d = $('#dlg'), y = d.scrollTop, f = document.activeElement?.id; d.innerHTML = taakB(); d.scrollTop = y; if (f) document.getElementById(f)?.focus({ preventScroll: true }); };
-function openTaak(id, d) { if (!S.items[id]) return; ed = { id, d }; openB.hulpt = false; $('#dlg').innerHTML = taakB(); openDlg(1); }
+function openTaak(id, d) { if (!S.items[id]) return; if (S.items[id].wd && WR.m !== d) { for (const k in WR) delete WR[k]; WR.m = d; } ed = { id, d }; openB.hulpt = false; $('#dlg').innerHTML = taakB(); openDlg(1); }
 /* checklist in het bewerkscherm: elke stap een eigen regel, onderaan staat altijd een lege. data-i wijst naar de oude stap, zodat link en vinkje blijven */
 const stapR = (s, i) => `<div class="sr${s.ok ? ' af' : ''}" data-i="${s.t ? i : ''}"><button type="button" class="srk" data-a="srck" role="checkbox" aria-checked="${!!s.ok}" aria-label="Stap klaar"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 12.5l4 4 7.500-9"/></svg></i></button><textarea class="srt" rows="1" maxlength="300" aria-label="Stap" placeholder="Voeg een stap toe" enterkeyhint="next">${esc(s.t)}</textarea><button type="button" class="srx" data-a="srdel" aria-label="Verwijder stap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>`;
 const srs = () => [...document.querySelectorAll('#e_sp .sr')], srT = e => e.querySelector('.srt');
@@ -1221,7 +1245,7 @@ const A = {
     let vol; mod(ed.id, y => { const s = y.sp[b.n]; s.ok = !s.ok; vol = y.sp.every(q => q.ok) && (!y.vg?.q || !!(vgT[ed.id] ?? y.vg.x ?? '').trim()); if (vol && y.vg?.q) y.vg.x = (vgT[ed.id] ?? y.vg.x).trim().slice(0, 600); if (vol) { y.done = true; y.dd = today(); } else if (y.done) { y.done = false; y.dd = null; } });
     if (vol) { kort(ed.id); toast('Alle stappen klaar. Taak afgevinkt.'); } taakV();
   },
-  tkg: () => { const { id, d } = ed; if (!vgKan(id)) return false; const was = isDone(S.items[id], d); A.item({ id, d }); if (was) return taakV(); $('#dlg').close(); toast('Gedaan.', () => { A.item({ id, d }); draw(true); }); },
+  tkg: () => { const { id, d } = ed; if (!vgKan(id)) return false; const was = isDone(S.items[id], d), bij = !was && S.items[id].wd ? wrBewaar(d) : ''; A.item({ id, d }); if (was) return taakV(); $('#dlg').close(); toast('Gedaan.' + bij, () => { A.item({ id, d }); draw(true); }); },
   /* stap die binnen de app wordt gedaan: q = 'tab #onderdeel' */
   stapg: b => {
     const [g, q] = arr(S.items[ed.id].sp)[+b.n].q.split(' '); $('#dlg').close();
@@ -1287,16 +1311,9 @@ const A = {
     for (const d of ds) { if (need <= 0) break; const f = freeSlot(d, 60, p.work.includes(dow(d)) && !isOff(d) ? '18:30' : '10:00', null, 1); if (!f) continue; need--; const id = uid() + d; put('items', id, { t: 'Trainen', d, tm: f.tm, m: 60, rep: null, k: 'train', c: Date.now() }); ids.push(id); }
     toast(ids.length ? `Voorstel ingepland. Tik erop om de tijd te veranderen.` : 'Deze week is geen vrij moment meer gevonden naast je afspraken.', ids.length && (() => ids.forEach(i => put('items', i, null))));
   },
-  review: () => {
-    const r = { ...S.weeks[rvM] }; RQ.forEach(([k]) => { r[k] = $('#r_' + k).value.trim(); }); const t = $('#r_nstap').value.trim(); let bij = '';
-    if (t) {
-      const d = stapDag(r), bestaat = r.n && S.items[r.n.id]; if (!bestaat || bestaat.t !== t || bestaat.d !== d) {
-        const f = freeSlot(d, 30, P().work.includes(dow(d)) && !isOff(d) ? '19:30' : '10:00', r.n?.id, 1), id = r.n?.id || uid();
-        put('items', id, { ...(bestaat || { c: Date.now(), rep: null, done: false, m: 30, why: 'Dit koos je zelf in je weekterugblik.' }), t, d, tm: f?.tm || null }); r.n = { t, d, id }; bij = ` Je stap staat op ${nice(d)}${f ? ' ' + f.tm : ''}.`;
-      }
-    } else if (r.n) { if (S.items[r.n.id] && !S.items[r.n.id].done) put('items', r.n.id, null); delete r.n; }
-    leegF(); put('weeks', rvM, r); openB.rvq = false;
-    const i = RQ.some(([k]) => r[k]) && all().find(x => x.go === 'terugblik' && !x.done && x.d >= rvM && x.d <= add(rvM, 8)); if (i) mod(i.id, x => { x.done = true; x.dd = today(); });
+  wsd: b => { WR.d = b.d; taakV(); },
+  review: () => { const v = Object.fromEntries(RQ.map(([k]) => [k, $('#r_' + k).value.trim()])), bij = bewaarRv(rvM, v, $('#r_nstap').value.trim(), stapDag(S.weeks[rvM] || {})); leegF(); openB.rvq = false;
+    const i = RQ.some(([k]) => v[k]) && all().find(x => x.go === 'terugblik' && !x.done && x.d >= rvM && x.d <= add(rvM, 8)); if (i) mod(i.id, x => { x.done = true; x.dd = today(); });
     toast('Terugblik bewaard.' + bij);
   },
  
